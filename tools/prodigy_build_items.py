@@ -21,6 +21,12 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                   PRODIGY can mark what's new in Forever (an id missing from these sets). Also companion = IdSet:
                   items that may be companion pets (see companion_candidates); the game says which are.
   tame[npcID]     = family | minLevel | maxLevel | rank | name: beasts a hunter can tame (CreatureTypeFlags 1).
+  cooking[spellID] = item | skill | source | reagents | name: every Classic cooking recipe by its craft spell (the id
+                    the profession window and UNIT_SPELLCAST_SUCCEEDED use). item: the food it makes; skill: the
+                    cooking skill it needs; source: 0 = a trainer teaches it, else the recipe item; reagents:
+                    "itemID:count,..." in decimal; name: the spell's (English) name. From npc_trainer(_template) rows
+                    of skill 185 and recipe items (class 9, subclass 5): their spell teaches (effect 36) the craft
+                    spell, which creates (effect 24) the item.
 """
 import pathlib
 import shutil
@@ -33,7 +39,7 @@ from prodigy_build_data import pack_ids  # noqa: E402
 
 TABLES = ("creature_template", "creature_loot_template", "reference_loot_template", "item_template", "npc_vendor",
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
-          "pickpocketing_loot_template")
+          "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 MAX_DEPTH = 3
@@ -245,9 +251,61 @@ def tame_records(data) -> dict:
     return out
 
 
+COOKING = 185  # the skill line
+LEARN, CREATE = 36, 24  # spell effects
+STARTERS = (2538, 2540)  # Charred Wolf Meat, Roasted Boar Meat: every cook knows them
+
+
+def cooking_records(data) -> dict:
+    spells = {num(r["Id"]): r for r in rows_as_dicts(data["spell_template"])}
+
+    def craft(spell_id):
+        """A teaching spell -> the craft spell it teaches (or the spell itself when it creates an item)."""
+        s = spells.get(spell_id)
+        if not s:
+            return None
+        for i in (1, 2, 3):
+            if num(s.get(f"Effect{i}")) == CREATE:
+                return spell_id
+        for i in (1, 2, 3):
+            if num(s.get(f"Effect{i}")) == LEARN and num(s.get(f"EffectTriggerSpell{i}")):
+                return craft(num(s[f"EffectTriggerSpell{i}"]))
+        return None
+
+    found = {}  # craft spell -> (skill, source)
+    for c in STARTERS:  # learned with the skill itself (client data, not in the dump)
+        if craft(c) == c:
+            found[c] = (1, 0)
+    for r in list(rows_as_dicts(data["npc_trainer"])) + list(rows_as_dicts(data["npc_trainer_template"])):
+        if num(r["reqskill"]) != COOKING:
+            continue
+        c = craft(num(r["spell"]))
+        if c and (c not in found or found[c][1] != 0):
+            found[c] = (num(r["reqskillvalue"]), 0)
+    for r in rows_as_dicts(data["item_template"]):
+        if num(r["class"]) != 9 or num(r["subclass"]) != 5:
+            continue
+        for key in ("spellid_1", "spellid_2"):
+            c = craft(num(r[key]))
+            if c:
+                if c not in found:
+                    found[c] = (num(r["RequiredSkillRank"]), num(r["entry"]))
+                break
+    out = {}
+    for c, (skill, source) in found.items():
+        s = spells[c]
+        item = next(num(s[f"EffectItemType{i}"]) for i in (1, 2, 3) if num(s.get(f"Effect{i}")) == CREATE)
+        reagents = [f"{num(s[f'Reagent{i}'])}:{max(1, num(s.get(f'ReagentCount{i}')))}" for i in range(1, 9)
+                    if num(s.get(f"Reagent{i}")) > 0]
+        name = (s.get("SpellName") or "").replace("|", "/")
+        out[c] = f"{item}|{skill}|{source}|{','.join(reagents)}|{name}"
+    return out
+
+
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") -> dict:
     data = read_dump(dump)
     gear, sources, classic, tame = gear_records(data), source_records(data), classic_ids(data), tame_records(data)
+    cooking = cooking_records(data)
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -258,7 +316,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
         "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
         "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic, tame\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
         "Data.lua\n", encoding="utf-8")
@@ -279,13 +337,16 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
     lines += ["\t} },", "})", 'PRODIGY:AddData("tame", {', "\tformat = 1,",
               '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("cooking", {', "\tformat = 1,",
+              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "prodigy_build_loot.py", HERE / "prodigy_build_data.py"):
         shutil.copy2(script, tools / script.name)
-    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "bytes": (folder / "Data.lua").stat().st_size}
+    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "bytes": (folder / "Data.lua").stat().st_size}
 
 
 def main() -> None:

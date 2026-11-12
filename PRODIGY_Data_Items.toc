@@ -4,7 +4,7 @@
 ## Author: EmberCatz (data: CMaNGOS classic-db contributors)
 ## LoadOnDemand: 1
 ## Dependencies: PRODIGY
-## X-PRODIGY-Data: gear, itemsrc, classic, tame
+## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking
 ## X-License: GPL-3.0
 ## X-Source: https://github.com/cmangos/classic-db @ c33f90b8eeb3f8bacb53d5cbfee45075c80b416c
 

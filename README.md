@@ -4,14 +4,17 @@ Item data for [PRODIGY](../PRODIGY): a gear database (slot, quality, item level,
 damage, stats) and where each item comes from (creature drops with chances, vendors, quest rewards, chests and nodes,
 containers, pickpocketing, and the quest an item starts). It also lists every beast a hunter can tame (family, levels,
 rank) for PRODIGY's Hunter pets page, every creature, item and quest id Classic has (so PRODIGY can mark what's new in
-Forever), and the items that may be companion pets (PRODIGY asks the game which are). It is an optional,
+Forever), the items that may be companion pets (PRODIGY asks the game which are), and every Classic cooking recipe
+(the food it makes, its reagents and skill, trainer or recipe item) for PRODIGY's Cookbook. It is an optional,
 load-on-demand data addon: nothing loads until PRODIGY needs it, and never in combat.
 
 ## Where the data comes from
 
 [CMaNGOS classic-db](https://github.com/cmangos/classic-db), commit `c33f90b8eeb3f8bacb53d5cbfee45075c80b416c`
 (2026-11-07), file `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`: `item_template`, `creature_template`, the creature,
-reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor` and `quest_template`.
+reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor`, `quest_template`, `spell_template` and `npc_trainer`(`_template`). The two
+recipes every cook starts with (Charred Wolf Meat, Roasted Boar Meat) are named in the build script: they come with
+the skill in the client's own data, not the dump.
 
 These are **Classic's** values. WoW: Forever may have changed items and drops, so PRODIGY labels them "Classic data".
 

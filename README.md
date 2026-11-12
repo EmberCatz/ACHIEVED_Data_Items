@@ -1,0 +1,30 @@
+# PRODIGY_Data_Items
+
+Item data for [PRODIGY](../PRODIGY): a gear database (slot, quality, item level, required level, classes, armor, weapon
+damage, stats) and where each item comes from (creature drops with chances, vendors, quest rewards, chests and nodes,
+containers, pickpocketing, and the quest an item starts). It is an optional, load-on-demand data addon: nothing loads
+until PRODIGY needs it, and never in combat.
+
+## Where the data comes from
+
+[CMaNGOS classic-db](https://github.com/cmangos/classic-db), commit `c33f90b8eeb3f8bacb53d5cbfee45075c80b416c`
+(2026-11-07), file `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`: `item_template`, `creature_template`, the creature,
+reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor` and `quest_template`.
+
+These are **Classic's** values. WoW: Forever may have changed items and drops, so PRODIGY labels them "Classic data".
+
+## License
+
+GPL-3.0, like its source (see `LICENSE.md`). PRODIGY itself is MIT and a separate addon; this one only hands its data
+to PRODIGY through `PRODIGY:AddData`. World of Warcraft content belongs to Blizzard; see classic-db's `COPYRIGHT.md`.
+
+## Rebuilding
+
+The build scripts are included in `tools/` (`prodigy_build_items.py` explains the format; it uses the loot rules from
+`prodigy_build_loot.py` and the ID packing from `prodigy_build_data.py`).
+
+```
+python -I tools/prodigy_build_items.py ClassicDB_1_12_1_z2815.sql.gz <folder above this one> --commit <classic-db commit>
+```
+
+Then copy classic-db's `LICENSE.md` next to the output.

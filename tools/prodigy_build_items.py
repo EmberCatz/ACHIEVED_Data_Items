@@ -1,0 +1,261 @@
+"""Build PRODIGY_Data_Items from CMaNGOS classic-db (GPL-3.0): a gear database and where every item comes from.
+
+    .venv\\Scripts\\python -I prodigy_build_items.py <ClassicDB_*.sql.gz> [out_dir] [--commit <classic-db commit>]
+
+Source: https://github.com/cmangos/classic-db (Full_DB/ClassicDB_1_12_1_*.sql.gz). The output addon is GPL-3.0 like its
+source and ships this script and prodigy_build_loot.py (tools/; the loot rules live there) and classic-db's LICENSE.md.
+Its values are Classic's; Forever may differ, and PRODIGY labels them "Classic data". Separate from PRODIGY_Data_Loot
+so item tooltips and the Gear page don't load the full loot tables.
+
+Output (two data domains in one Data.lua, format 1, fields joined by "|", empty field = nil):
+  gear[itemID]    = class | subclass | slot | quality | ilvl | req | classes | races | bonding | set | armor | dps | speed | stats
+                    weapons (class 2) and armor (class 4) with an equip slot only. classes/races: the bit masks, empty when
+                    any may use it. dps in tenths, speed in ms. stats: "type=value,..." in decimal (values may be negative).
+  itemsrc[itemID] = drops | dropN | world | vendors | quests | objects | objectN | containers | pickpocket | starts
+                    drops/objects: the TOP_N best sources as "gap=chance" (ids ascending, base 36, chance in thousandths
+                    of a percent like PRODIGY_Data_Loot); dropN/objectN: how many there are in all. world: 1 when the
+                    item is in a shared loot list used by more than SHARED creature tables (a world drop).
+                    vendors/quests/containers/pickpocket: IdSet bodies (no "1:" prefix) of npcs, quests (rewards, incl.
+                    choices), container items and creatures you can pick it from. starts: the quest the item starts.
+"""
+import pathlib
+import shutil
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import prodigy_build_loot as loot  # noqa: E402
+from prodigy_build_data import pack_ids  # noqa: E402
+
+TABLES = ("creature_template", "creature_loot_template", "reference_loot_template", "item_template", "npc_vendor",
+          "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
+          "pickpocketing_loot_template")
+TOP_N = 5
+SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
+MAX_DEPTH = 3
+CHEST_TYPES = {3, 25}  # gameobject types whose data1 is a loot id: chests (also ore and herb nodes), fishing holes
+STAT_COLUMNS = [(f"stat_type{i}", f"stat_value{i}") for i in range(1, 11)]
+RES = {"holy_res": 101, "fire_res": 102, "nature_res": 103, "frost_res": 104, "shadow_res": 105, "arcane_res": 106}
+
+
+def read_dump(path: pathlib.Path) -> dict:
+    loot_tables = loot.TABLES
+    loot.TABLES = TABLES
+    try:
+        return loot.read_dump(path)
+    finally:
+        loot.TABLES = loot_tables
+
+
+def rows_as_dicts(table):
+    cols, rows = table
+    for r in rows:
+        yield dict(zip(cols, r))
+
+
+def num(v) -> int:
+    return int(float(v))
+
+
+# ------------------------------------------------------------------------------------------- gear
+def gear_records(data) -> dict:
+    out = {}
+    for r in rows_as_dicts(data["item_template"]):
+        cls, slot = num(r["class"]), num(r["InventoryType"])
+        if cls not in (2, 4) or slot <= 0:
+            continue
+        stats = {}
+        for t, v in STAT_COLUMNS:
+            st, sv = num(r[t]), num(r[v])
+            if sv:
+                stats[st] = stats.get(st, 0) + sv
+        for col, code in RES.items():
+            if num(r[col]):
+                stats[code] = num(r[col])
+        delay = num(r["delay"])
+        dps = ""
+        if cls == 2 and delay > 0:
+            dmg = sum((float(r[f"dmg_min{i}"]) + float(r[f"dmg_max{i}"])) / 2 for i in range(1, 6))
+            dps = str(round(dmg / (delay / 1000) * 10)) if dmg else ""
+        mask = lambda v: "" if num(v) in (-1, 0) else str(num(v))  # noqa: E731
+        fields = [str(cls), str(num(r["subclass"])), str(slot), str(num(r["Quality"])), str(num(r["ItemLevel"])),
+                  str(num(r["RequiredLevel"])) if num(r["RequiredLevel"]) else "", mask(r["AllowableClass"]),
+                  mask(r["AllowableRace"]), str(num(r["bonding"])) if num(r["bonding"]) else "",
+                  str(num(r["itemset"])) if num(r["itemset"]) else "", str(num(r["armor"])) if num(r["armor"]) else "",
+                  dps, str(delay) if cls == 2 and delay else "",
+                  ",".join(f"{k}={v}" for k, v in sorted(stats.items()))]
+        while fields and fields[-1] == "":
+            fields.pop()
+        out[num(r["entry"])] = "|".join(fields)
+    return out
+
+
+# ------------------------------------------------------------------------------------------- sources
+def fold(table: dict, refs: dict, ref_users: dict, p0: float = 1.0, depth: int = 1, out=None, world=None):
+    """One resolved loot table -> ({item: chance 0..1}, {items in shared lists}). Private references are folded in
+    like PRODIGY's Loot.lua does; shared ones (world-drop lists) only mark their items as world drops."""
+    out = {} if out is None else out
+    world = set() if world is None else world
+    for bucket in ("drops", "quest"):
+        for item, chance in table[bucket].items():
+            out[item] = max(out.get(item, 0), p0 * chance / 100)
+    if depth > MAX_DEPTH:
+        return out, world
+    for ref, chance in table["refs"].items():
+        sub = refs.get(ref)
+        if not sub:
+            continue
+        if ref_users.get(ref, 0) > SHARED:
+            mark_world(ref, refs, world, depth)
+            continue
+        rolls = table["rolls"].get(ref, 1)
+        p = p0 * chance / 100
+        inner, _ = fold(sub, refs, ref_users, 1.0, depth + 1, {}, world)
+        for item, q in inner.items():
+            out[item] = max(out.get(item, 0), p * (1 - (1 - q) ** rolls))
+    return out, world
+
+
+def mark_world(ref, refs, world, depth):
+    sub = refs.get(ref)
+    if not sub or depth > MAX_DEPTH + 1:
+        return
+    world.update(sub["drops"]), world.update(sub["quest"])
+    for inner in sub["refs"]:
+        mark_world(inner, refs, world, depth + 1)
+
+
+def source_records(data) -> dict:
+    refs = loot.resolve(loot.numeric_rows(data["reference_loot_template"]))
+    creature_loot = loot.resolve(r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0)
+    object_loot = loot.resolve(loot.numeric_rows(data["gameobject_loot_template"]))
+    item_loot = loot.resolve(loot.numeric_rows(data["item_loot_template"]))
+    pick_loot = loot.resolve(loot.numeric_rows(data["pickpocketing_loot_template"]))
+    ref_users = {}
+    for tables in (creature_loot, object_loot, item_loot, pick_loot, refs):
+        for t in tables.values():
+            for ref in t["refs"]:
+                ref_users[ref] = ref_users.get(ref, 0) + 1
+
+    src = {}
+
+    def entry(item):
+        return src.setdefault(item, {"drops": {}, "objects": {}, "vendors": set(), "quests": set(), "containers": set(),
+                                     "pickpocket": set(), "world": False, "starts": 0})
+
+    folded = {}
+    for lid, t in creature_loot.items():
+        folded[lid] = fold(t, refs, ref_users)
+    for r in rows_as_dicts(data["creature_template"]):
+        creature, lid, pid = num(r["Entry"]), num(r["LootId"]), num(r["PickpocketLootId"])
+        if lid and lid in folded:
+            chances, world = folded[lid]
+            for item, c in chances.items():
+                e = entry(item)
+                e["drops"][creature] = max(e["drops"].get(creature, 0), c)
+            for item in world:
+                entry(item)["world"] = True
+        if pid and pid in pick_loot:
+            chances, _ = fold(pick_loot[pid], refs, ref_users)
+            for item in chances:
+                entry(item)["pickpocket"].add(creature)
+    for r in rows_as_dicts(data["gameobject_template"]):
+        if num(r["type"]) not in CHEST_TYPES:
+            continue
+        lid = num(r["data1"])
+        if lid and lid in object_loot:
+            chances, world = fold(object_loot[lid], refs, ref_users)
+            for item, c in chances.items():
+                e = entry(item)
+                e["objects"][num(r["entry"])] = max(e["objects"].get(num(r["entry"]), 0), c)
+            for item in world:
+                entry(item)["world"] = True
+    for container, t in item_loot.items():
+        chances, _ = fold(t, refs, ref_users)
+        for item in chances:
+            entry(item)["containers"].add(container)
+    for r in rows_as_dicts(data["npc_vendor"]):
+        entry(num(r["item"]))["vendors"].add(num(r["entry"]))
+    reward_cols = [f"RewChoiceItemId{i}" for i in range(1, 7)] + [f"RewItemId{i}" for i in range(1, 5)]
+    for r in rows_as_dicts(data["quest_template"]):
+        for col in reward_cols:
+            item = num(r[col])
+            if item:
+                entry(item)["quests"].add(num(r["entry"]))
+    for r in rows_as_dicts(data["item_template"]):
+        if num(r["startquest"]):
+            entry(num(r["entry"]))["starts"] = num(r["startquest"])
+
+    out = {}
+    for item, e in src.items():
+        def top(d):
+            best = sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_N]
+            return loot.pack_values({k: loot.thousandths(v * 100) for k, v in best})
+
+        def ids(s):
+            return pack_ids(s)[2:] if s else ""
+
+        fields = [top(e["drops"]), str(len(e["drops"])) if len(e["drops"]) > TOP_N else "", "1" if e["world"] else "",
+                  ids(e["vendors"]), ids(e["quests"]), top(e["objects"]),
+                  str(len(e["objects"])) if len(e["objects"]) > TOP_N else "", ids(e["containers"]),
+                  ids(e["pickpocket"]), str(e["starts"]) if e["starts"] else ""]
+        while fields and fields[-1] == "":
+            fields.pop()
+        if fields:
+            out[item] = "|".join(fields)
+    return out
+
+
+# ------------------------------------------------------------------------------------------- output
+def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") -> dict:
+    data = read_dump(dump)
+    gear, sources = gear_records(data), source_records(data)
+    name = "PRODIGY_Data_Items"
+    folder = out_dir / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.toc").write_text(
+        "## Interface: 16001\n"
+        "## Title: PRODIGY data: items (Classic)\n"
+        "## Notes: Gear database and item sources (drops, vendors, quests, chests) from CMaNGOS classic-db (Classic values).\n"
+        "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
+        "## LoadOnDemand: 1\n"
+        "## Dependencies: PRODIGY\n"
+        "## X-PRODIGY-Data: gear, itemsrc\n"
+        "## X-License: GPL-3.0\n"
+        f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
+        "Data.lua\n", encoding="utf-8")
+    q = loot.lua_string
+    lines = ["-- Generated by tools/prodigy_build_items.py from CMaNGOS classic-db",
+             f"-- (https://github.com/cmangos/classic-db, commit {commit}). GPL-3.0, see LICENSE.md. Don't edit; rebuild.",
+             'PRODIGY:AddData("gear", {', "\tformat = 1,",
+             '\tfields = { "class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", '
+             '"bonding:n", "set:n", "armor:n", "dps:n", "speed:n", "stats:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("itemsrc", {', "\tformat = 1,",
+              '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '
+              '"containers:s", "pickpocket:s", "starts:n" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(sources.items())]
+    lines += ["\t},", "})", ""]
+    (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
+    tools = folder / "tools"
+    tools.mkdir(exist_ok=True)
+    for script in (pathlib.Path(__file__), HERE / "prodigy_build_loot.py", HERE / "prodigy_build_data.py"):
+        shutil.copy2(script, tools / script.name)
+    return {"folder": folder, "gear": len(gear), "sources": len(sources), "bytes": (folder / "Data.lua").stat().st_size}
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    commit = "unknown"
+    if "--commit" in args:
+        i = args.index("--commit")
+        commit = args[i + 1]
+        del args[i:i + 2]
+    if not args:
+        sys.exit(__doc__)
+    out = pathlib.Path(args[1]) if len(args) > 1 else HERE.parent
+    print(build(pathlib.Path(args[0]), out, commit))
+
+
+if __name__ == "__main__":
+    main()

@@ -17,6 +17,8 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     item is in a shared loot list used by more than SHARED creature tables (a world drop).
                     vendors/quests/containers/pickpocket: IdSet bodies (no "1:" prefix) of npcs, quests (rewards, incl.
                     choices), container items and creatures you can pick it from. starts: the quest the item starts.
+  classic         no records; indexes.ids = { creature = IdSet, item = IdSet, quest = IdSet }: every id Classic has, so
+                  PRODIGY can mark what's new in Forever (an id missing from these sets).
 """
 import pathlib
 import shutil
@@ -207,9 +209,17 @@ def source_records(data) -> dict:
 
 
 # ------------------------------------------------------------------------------------------- output
+def classic_ids(data) -> dict:
+    """Every creature, item and quest id in Classic, as IdSet strings."""
+    def ids(table, col):
+        return pack_ids(num(r[col]) for r in rows_as_dicts(data[table]))
+    return {"creature": ids("creature_template", "Entry"), "item": ids("item_template", "entry"),
+            "quest": ids("quest_template", "entry")}
+
+
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") -> dict:
     data = read_dump(dump)
-    gear, sources = gear_records(data), source_records(data)
+    gear, sources, classic = gear_records(data), source_records(data), classic_ids(data)
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -220,7 +230,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
         "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
         "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
         "Data.lua\n", encoding="utf-8")
@@ -235,7 +245,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
               '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '
               '"containers:s", "pickpocket:s", "starts:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(sources.items())]
-    lines += ["\t},", "})", ""]
+    lines += ["\t},", "})", 'PRODIGY:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
+              "\tindexes = { ids = {"]
+    lines += [f"\t\t{kind} = {q(v)}," for kind, v in classic.items()]
+    lines += ["\t} },", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)

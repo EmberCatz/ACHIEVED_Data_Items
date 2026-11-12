@@ -18,7 +18,9 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     vendors/quests/containers/pickpocket: IdSet bodies (no "1:" prefix) of npcs, quests (rewards, incl.
                     choices), container items and creatures you can pick it from. starts: the quest the item starts.
   classic         no records; indexes.ids = { creature = IdSet, item = IdSet, quest = IdSet }: every id Classic has, so
-                  PRODIGY can mark what's new in Forever (an id missing from these sets).
+                  PRODIGY can mark what's new in Forever (an id missing from these sets). Also companion = IdSet:
+                  items that may be companion pets (see companion_candidates); the game says which are.
+  tame[npcID]     = family | minLevel | maxLevel | rank | name: beasts a hunter can tame (CreatureTypeFlags 1).
 """
 import pathlib
 import shutil
@@ -214,23 +216,49 @@ def classic_ids(data) -> dict:
     def ids(table, col):
         return pack_ids(num(r[col]) for r in rows_as_dicts(data[table]))
     return {"creature": ids("creature_template", "Entry"), "item": ids("item_template", "entry"),
-            "quest": ids("quest_template", "entry")}
+            "quest": ids("quest_template", "entry"), "companion": companion_candidates(data)}
+
+
+def companion_candidates(data) -> str:
+    """Items that may be companion pets: miscellaneous items (class 15) and devices (class 7 subclass 3) with a use
+    spell. classic-db doesn't mark companions (a Cat Carrier is class 15 subclass 0 with its own summon spell), so
+    PRODIGY asks the game which of these are (C_PetJournal.GetPetInfoByItemID)."""
+    out = []
+    for r in rows_as_dicts(data["item_template"]):
+        cls, sub = num(r["class"]), num(r["subclass"])
+        if (cls == 15 or (cls == 7 and sub == 3)) and num(r.get("spellid_1", 0)) > 0 and num(r.get("spelltrigger_1", 1)) == 0:
+            out.append(num(r["entry"]))
+    return pack_ids(out)
+
+
+TAMEABLE = 1  # CreatureTypeFlags: a hunter can tame it
+
+
+def tame_records(data) -> dict:
+    """Beasts a hunter can tame: tame[npcID] = family | minLevel | maxLevel | rank | name."""
+    out = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        if num(r.get("CreatureTypeFlags", 0)) & TAMEABLE and num(r.get("Family", 0)) > 0:
+            name = str(r["Name"]).replace("|", "/")
+            out[num(r["Entry"])] = "|".join([str(num(r["Family"])), str(num(r["MinLevel"])), str(num(r["MaxLevel"])),
+                                             str(num(r.get("Rank", 0))), name])
+    return out
 
 
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") -> dict:
     data = read_dump(dump)
-    gear, sources, classic = gear_records(data), source_records(data), classic_ids(data)
+    gear, sources, classic, tame = gear_records(data), source_records(data), classic_ids(data), tame_records(data)
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.toc").write_text(
         "## Interface: 16001\n"
         "## Title: PRODIGY data: items (Classic)\n"
-        "## Notes: Gear database and item sources (drops, vendors, quests, chests) from CMaNGOS classic-db (Classic values).\n"
+        "## Notes: Gear database, item sources (drops, vendors, quests, chests) and tameable beasts from CMaNGOS classic-db (Classic values).\n"
         "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
         "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic, tame\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
         "Data.lua\n", encoding="utf-8")
@@ -248,13 +276,16 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
     lines += ["\t},", "})", 'PRODIGY:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
               "\tindexes = { ids = {"]
     lines += [f"\t\t{kind} = {q(v)}," for kind, v in classic.items()]
-    lines += ["\t} },", "})", ""]
+    lines += ["\t} },", "})", 'PRODIGY:AddData("tame", {', "\tformat = 1,",
+              '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
+    lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "prodigy_build_loot.py", HERE / "prodigy_build_data.py"):
         shutil.copy2(script, tools / script.name)
-    return {"folder": folder, "gear": len(gear), "sources": len(sources), "bytes": (folder / "Data.lua").stat().st_size}
+    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "bytes": (folder / "Data.lua").stat().st_size}
 
 
 def main() -> None:

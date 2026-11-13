@@ -5,7 +5,9 @@ damage, stats) and where each item comes from (creature drops with chances, vend
 containers, pickpocketing, and the quest an item starts). It also lists every beast a hunter can tame (family, levels,
 rank) for PRODIGY's Hunter pets page, every creature, item and quest id Classic has (so PRODIGY can mark what's new in
 Forever), the items that may be companion pets (PRODIGY asks the game which are), and every Classic cooking recipe
-(the food it makes, its reagents and skill, trainer or recipe item) for PRODIGY's Cookbook. It is an optional,
+(the food it makes, its reagents and skill, trainer or recipe item) for PRODIGY's Cookbook, plus the recipes of the other
+professions (alchemy, blacksmithing, enchanting, engineering, leatherworking, tailoring, first aid, smelting: craft
+spell, skill, trainer or recipe item, item made), which PRODIGY checks against the spells your character knows. It is an optional,
 load-on-demand data addon: nothing loads until PRODIGY needs it, and never in combat.
 
 ## Where the data comes from

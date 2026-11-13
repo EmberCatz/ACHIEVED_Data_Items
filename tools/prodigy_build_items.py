@@ -27,6 +27,11 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     "itemID:count,..." in decimal; name: the spell's (English) name. From npc_trainer(_template) rows
                     of skill 185 and recipe items (class 9, subclass 5): their spell teaches (effect 36) the craft
                     spell, which creates (effect 24) the item.
+  recipe[spellID] = skill | req | source | item | name: the other professions' recipes (alchemy, blacksmithing,
+                    enchanting, engineering, leatherworking, tailoring, first aid, smelting) the same way: skill = the
+                    profession's skill line id, req the skill it needs, source 0 = trainer else the recipe item, item
+                    the item made (0 for an enchant, effect 53), name the spell's English name. What the game says
+                    you know (IsPlayerSpell on the craft spell) backfills PRODIGY's recipe lists.
 """
 import pathlib
 import shutil
@@ -256,7 +261,14 @@ LEARN, CREATE = 36, 24  # spell effects
 STARTERS = (2538, 2540)  # Charred Wolf Meat, Roasted Boar Meat: every cook knows them
 
 
-def cooking_records(data) -> dict:
+ENCHANT = 53  # SPELL_EFFECT_ENCHANT_ITEM: an enchanting recipe makes no item
+# profession skill line -> the subclass of its recipe items (class 9); mining's smelting has trainers only
+PROFESSIONS = {171: 6, 164: 4, 333: 8, 202: 3, 165: 1, 197: 2, 129: 7, 186: None}
+
+
+def craft_spells(data, skills, effects, starters=()):
+    """The craft spells of some professions: {craft spell: (skill line, skill needed, source)}; source 0 = a trainer
+    teaches it, else the recipe item. skills: {skill line: recipe item subclass or None}."""
     spells = {num(r["Id"]): r for r in rows_as_dicts(data["spell_template"])}
 
     def craft(spell_id):
@@ -265,47 +277,71 @@ def cooking_records(data) -> dict:
         if not s:
             return None
         for i in (1, 2, 3):
-            if num(s.get(f"Effect{i}")) == CREATE:
+            if num(s.get(f"Effect{i}")) in effects:
                 return spell_id
         for i in (1, 2, 3):
             if num(s.get(f"Effect{i}")) == LEARN and num(s.get(f"EffectTriggerSpell{i}")):
                 return craft(num(s[f"EffectTriggerSpell{i}"]))
         return None
 
-    found = {}  # craft spell -> (skill, source)
-    for c in STARTERS:  # learned with the skill itself (client data, not in the dump)
+    found = {}
+    for skill, c in starters:  # learned with the skill itself (client data, not in the dump)
         if craft(c) == c:
-            found[c] = (1, 0)
+            found[c] = (skill, 1, 0)
     for r in list(rows_as_dicts(data["npc_trainer"])) + list(rows_as_dicts(data["npc_trainer_template"])):
-        if num(r["reqskill"]) != COOKING:
+        skill = num(r["reqskill"])
+        if skill not in skills:
             continue
         c = craft(num(r["spell"]))
-        if c and (c not in found or found[c][1] != 0):
-            found[c] = (num(r["reqskillvalue"]), 0)
+        if c and (c not in found or found[c][2] != 0):
+            found[c] = (skill, num(r["reqskillvalue"]), 0)
+    by_subclass = {sub: skill for skill, sub in skills.items() if sub is not None}
     for r in rows_as_dicts(data["item_template"]):
-        if num(r["class"]) != 9 or num(r["subclass"]) != 5:
+        if num(r["class"]) != 9 or num(r["subclass"]) not in by_subclass:
             continue
         for key in ("spellid_1", "spellid_2"):
             c = craft(num(r[key]))
             if c:
                 if c not in found:
-                    found[c] = (num(r["RequiredSkillRank"]), num(r["entry"]))
+                    found[c] = (by_subclass[num(r["subclass"])], num(r["RequiredSkillRank"]), num(r["entry"]))
                 break
+    return found, spells
+
+
+def made_item(s):
+    return next((num(s[f"EffectItemType{i}"]) for i in (1, 2, 3) if num(s.get(f"Effect{i}")) == CREATE), 0)
+
+
+def reagent_list(s):
+    return ",".join(f"{num(s[f'Reagent{i}'])}:{max(1, num(s.get(f'ReagentCount{i}')))}" for i in range(1, 9)
+                    if num(s.get(f"Reagent{i}")) > 0)
+
+
+def cooking_records(data) -> dict:
+    found, spells = craft_spells(data, {COOKING: 5}, {CREATE}, [(COOKING, c) for c in STARTERS])
     out = {}
-    for c, (skill, source) in found.items():
+    for c, (_, skill, source) in found.items():
         s = spells[c]
-        item = next(num(s[f"EffectItemType{i}"]) for i in (1, 2, 3) if num(s.get(f"Effect{i}")) == CREATE)
-        reagents = [f"{num(s[f'Reagent{i}'])}:{max(1, num(s.get(f'ReagentCount{i}')))}" for i in range(1, 9)
-                    if num(s.get(f"Reagent{i}")) > 0]
         name = (s.get("SpellName") or "").replace("|", "/")
-        out[c] = f"{item}|{skill}|{source}|{','.join(reagents)}|{name}"
+        out[c] = f"{made_item(s)}|{skill}|{source}|{reagent_list(s)}|{name}"
+    return out
+
+
+def recipe_records(data) -> dict:
+    """Every other profession's recipes by craft spell: the profession's skill line, the skill needed, the source (0 =
+    trainer, else the recipe item), the item made (0 for an enchant) and the spell's English name."""
+    found, spells = craft_spells(data, PROFESSIONS, {CREATE, ENCHANT})
+    out = {}
+    for c, (line, skill, source) in found.items():
+        name = (spells[c].get("SpellName") or "").replace("|", "/")
+        out[c] = f"{line}|{skill}|{source}|{made_item(spells[c])}|{name}"
     return out
 
 
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") -> dict:
     data = read_dump(dump)
     gear, sources, classic, tame = gear_records(data), source_records(data), classic_ids(data), tame_records(data)
-    cooking = cooking_records(data)
+    cooking, recipes = cooking_records(data), recipe_records(data)
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -316,7 +352,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
         "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
         "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
         "Data.lua\n", encoding="utf-8")
@@ -340,13 +376,16 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
     lines += ["\t},", "})", 'PRODIGY:AddData("cooking", {', "\tformat = 1,",
               '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("recipe", {', "\tformat = 1,",
+              '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "prodigy_build_loot.py", HERE / "prodigy_build_data.py"):
         shutil.copy2(script, tools / script.name)
-    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "bytes": (folder / "Data.lua").stat().st_size}
+    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "bytes": (folder / "Data.lua").stat().st_size}
 
 
 def main() -> None:

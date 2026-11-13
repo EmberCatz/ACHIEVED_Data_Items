@@ -34,6 +34,7 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     you know (IsPlayerSpell on the craft spell) backfills PRODIGY's recipe lists.
 """
 import pathlib
+import re
 import shutil
 import sys
 
@@ -245,11 +246,15 @@ def companion_candidates(data) -> str:
 TAMEABLE = 1  # CreatureTypeFlags: a hunter can tame it
 
 
+# classic-db keeps developers' test and retired creatures: "TEST WOLF", "[UNUSED] ...", "Twain Test Prop"
+NOT_REAL = re.compile(r"\[|\btest\b|unused|\bdnd\b|^zz", re.I)
+
+
 def tame_records(data) -> dict:
-    """Beasts a hunter can tame: tame[npcID] = family | minLevel | maxLevel | rank | name."""
+    """Beasts a hunter can tame: tame[npcID] = family | minLevel | maxLevel | rank | name (no test creatures)."""
     out = {}
     for r in rows_as_dicts(data["creature_template"]):
-        if num(r.get("CreatureTypeFlags", 0)) & TAMEABLE and num(r.get("Family", 0)) > 0:
+        if num(r.get("CreatureTypeFlags", 0)) & TAMEABLE and num(r.get("Family", 0)) > 0 and not NOT_REAL.search(str(r["Name"])):
             name = str(r["Name"]).replace("|", "/")
             out[num(r["Entry"])] = "|".join([str(num(r["Family"])), str(num(r["MinLevel"])), str(num(r["MaxLevel"])),
                                              str(num(r.get("Rank", 0))), name])

@@ -45,7 +45,8 @@ from prodigy_build_data import pack_ids  # noqa: E402
 
 TABLES = ("creature_template", "creature_loot_template", "reference_loot_template", "item_template", "npc_vendor",
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
-          "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template")
+          "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template", "creature",
+          "creature_questrelation")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 MAX_DEPTH = 3
@@ -203,6 +204,11 @@ def source_records(data) -> dict:
             entry(num(r["entry"]))["starts"] = num(r["startquest"])
 
     out = {}
+    recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
+    for item in recipe_items:
+        e = src.get(item)
+        if e:
+            DROPPERS.update(k for k, _ in sorted(e["drops"].items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_N])
     for item, e in src.items():
         def top(d):
             best = sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_N]
@@ -326,14 +332,108 @@ def reagent_list(s):
                     if num(s.get(f"Reagent{i}")) > 0)
 
 
+STAT_KEYS = {0: "str", 1: "agi", 2: "sta", 3: "int", 4: "spi"}
+AURA_KEYS = {85: "mp5", 161: "hp5", 20: "hp5", 13: "sp"}  # power regen, health regen, spell damage
+
+
+def food_bonus(item, items, spells) -> str:
+    """The lasting buff a dish gives ("sta:3,spi:3"): its food spell triggers a Well Fed spell whose auras raise a stat
+    (aura 29, misc = stat index) or regen; "" when it only restores health."""
+    r = items.get(item)
+    food = spells.get(num(r["spellid_1"])) if r else None
+    if not food:
+        return ""
+    out = []
+    for i in (1, 2, 3):
+        buff = spells.get(num(food.get(f"EffectTriggerSpell{i}") or 0))
+        if not buff:
+            continue
+        for j in (1, 2, 3):
+            aura, value = num(buff.get(f"EffectApplyAuraName{j}") or 0), num(buff.get(f"EffectBasePoints{j}") or 0) + 1
+            if aura == 29:
+                key = STAT_KEYS.get(num(buff.get(f"EffectMiscValue{j}") or 0))
+            else:
+                key = AURA_KEYS.get(aura)
+            if key and value > 0:
+                out.append(f"{key}:{value}")
+            elif aura:
+                out.append("other:0")
+    return ",".join(dict.fromkeys(out))
+
+
 def cooking_records(data) -> dict:
     found, spells = craft_spells(data, {COOKING: 5}, {CREATE}, [(COOKING, c) for c in STARTERS])
+    items = {num(r["entry"]): r for r in rows_as_dicts(data["item_template"])}
     out = {}
     for c, (_, skill, source) in found.items():
         s = spells[c]
         name = (s.get("SpellName") or "").replace("|", "/")
-        out[c] = f"{made_item(s)}|{skill}|{source}|{reagent_list(s)}|{name}"
+        made = made_item(s)
+        level = num(items[made]["RequiredLevel"]) if made in items else 0
+        out[c] = f"{made}|{skill}|{source}|{reagent_list(s)}|{name}|{level}|{food_bonus(made, items, spells)}"
     return out
+
+
+MAX_SPAWNS = 3
+
+
+def trainer_records(data) -> dict:
+    """Profession trainers by skill line: {skill line: set of creature entries}. A trainer teaches the spells of its own
+    npc_trainer rows or of the npc_trainer_template its creature_template points to."""
+    lines = set(PROFESSIONS) | {COOKING, 356, 129}  # + cooking, fishing, first aid
+    by_entry, by_template = {}, {}
+    for r in rows_as_dicts(data["npc_trainer"]):
+        if num(r["reqskill"]) in lines:
+            by_entry.setdefault(num(r["entry"]), set()).add(num(r["reqskill"]))
+    for r in rows_as_dicts(data["npc_trainer_template"]):
+        if num(r["reqskill"]) in lines:
+            by_template.setdefault(num(r["entry"]), set()).add(num(r["reqskill"]))
+    out = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        entry = num(r["Entry"])
+        skills = by_entry.get(entry, set()) | by_template.get(num(r.get("TrainerTemplateId") or 0), set())
+        for line in skills:
+            out.setdefault(line, set()).add(entry)
+    return out
+
+
+def npc_places(data, wanted: set) -> dict:
+    """Name and up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them) of the creatures PRODIGY
+    shows on a map: recipe and reagent vendors, profession trainers, recipe quest givers, recipe droppers."""
+    names = {num(r["Entry"]): (r.get("Name") or "").replace("|", "/") for r in rows_as_dicts(data["creature_template"])}
+    spawns = {}
+    for r in rows_as_dicts(data["creature"]):
+        npc = num(r["id"])
+        if npc in wanted:
+            lst = spawns.setdefault(npc, [])
+            if len(lst) < MAX_SPAWNS:
+                lst.append(f"{num(r['map'])}:{round(float(r['position_x']))}:{round(float(r['position_y']))}")
+    return {npc: f"{names.get(npc, '')}|{';'.join(spawns[npc])}" for npc in wanted if npc in spawns}
+
+
+DROPPERS = set()  # creatures that drop a recipe item (top drops), filled by source_records
+
+
+def wanted_npcs(data, trainers: dict, cooking: dict) -> set:
+    recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
+    reagents = set()
+    for rec in cooking.values():
+        for part in rec.split("|")[3].split(","):
+            if part:
+                reagents.add(int(part.split(":")[0]))
+    want = set(DROPPERS)
+    for r in rows_as_dicts(data["npc_vendor"]):
+        if num(r["item"]) in recipe_items or num(r["item"]) in reagents:
+            want.add(num(r["entry"]))
+    for npcs in trainers.values():
+        want |= npcs
+    reward_cols = [f"RewChoiceItemId{i}" for i in range(1, 7)] + [f"RewItemId{i}" for i in range(1, 5)]
+    recipe_quests = {num(r["entry"]) for r in rows_as_dicts(data["quest_template"])
+                     if any(num(r[c]) in recipe_items for c in reward_cols)}
+    for r in rows_as_dicts(data["creature_questrelation"]):
+        if num(r["quest"]) in recipe_quests:
+            want.add(num(r["id"]))
+    return want
 
 
 def recipe_records(data) -> dict:
@@ -351,6 +451,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
     data = read_dump(dump)
     gear, sources, classic, tame = gear_records(data), source_records(data), classic_ids(data), tame_records(data)
     cooking, recipes = cooking_records(data), recipe_records(data)
+    trainers = trainer_records(data)
+    places = npc_places(data, wanted_npcs(data, trainers, cooking))
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -361,7 +463,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
         "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
         "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
         "Data.lua\n", encoding="utf-8")
@@ -383,18 +485,23 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
               '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("cooking", {', "\tformat = 1,",
-              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s" },', "\trecords = {"]
+              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("recipe", {', "\tformat = 1,",
               '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s" },',
+              "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(','.join(str(n) for n in sorted(v)))}," for k, v in sorted(trainers.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "prodigy_build_loot.py", HERE / "prodigy_build_data.py"):
         shutil.copy2(script, tools / script.name)
-    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "bytes": (folder / "Data.lua").stat().st_size}
+    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
 
 
 def main() -> None:

@@ -267,6 +267,10 @@ STARTERS = (2538, 2540)  # Charred Wolf Meat, Roasted Boar Meat: every cook know
 
 
 ENCHANT = 53  # SPELL_EFFECT_ENCHANT_ITEM: an enchanting recipe makes no item
+# Recipes that come with the profession (no trainer row, no recipe item: the client's skill data teaches them). Only
+# what a profession window on Forever confirmed (2026-11-13, a leatherworker: IsPlayerSpell and the open window agreed on
+# 11 recipes, 6 of them these). Other professions' starters are unconfirmed and left out.
+OTHER_STARTERS = [(165, c) for c in (2149, 2152, 2881, 7126, 9058, 9059)]  # Handstitched Leather Boots, Light Armor Kit, Light Leather, Handstitched Leather Vest, Cloak, Bracers
 # profession skill line -> the subclass of its recipe items (class 9); mining's smelting has trainers only
 PROFESSIONS = {171: 6, 164: 4, 333: 8, 202: 3, 165: 1, 197: 2, 129: 7, 186: None}
 
@@ -335,7 +339,7 @@ def cooking_records(data) -> dict:
 def recipe_records(data) -> dict:
     """Every other profession's recipes by craft spell: the profession's skill line, the skill needed, the source (0 =
     trainer, else the recipe item), the item made (0 for an enchant) and the spell's English name."""
-    found, spells = craft_spells(data, PROFESSIONS, {CREATE, ENCHANT})
+    found, spells = craft_spells(data, PROFESSIONS, {CREATE, ENCHANT}, OTHER_STARTERS)
     out = {}
     for c, (line, skill, source) in found.items():
         name = (spells[c].get("SpellName") or "").replace("|", "/")

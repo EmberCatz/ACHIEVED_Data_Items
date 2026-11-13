@@ -16,7 +16,7 @@ load-on-demand data addon: nothing loads until PRODIGY needs it, and never in co
 (2026-11-07), file `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`: `item_template`, `creature_template`, the creature,
 reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor`, `quest_template`, `spell_template` and `npc_trainer`(`_template`). The two
 recipes every cook starts with (Charred Wolf Meat, Roasted Boar Meat) are named in the build script: they come with
-the skill in the client's own data, not the dump.
+the skill in the client's own data, not the dump; so do six leatherworking starters (a profession window on Forever confirmed them).
 
 These are **Classic's** values. WoW: Forever may have changed items and drops, so PRODIGY labels them "Classic data".
 

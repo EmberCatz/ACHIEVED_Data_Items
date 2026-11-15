@@ -678,6 +678,13 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         import json
         snap = json.loads(forever.read_text(encoding="utf-8"))
         gear, extra = forever_overlay(gear, snap)
+        # Classic gear the server never answered for has no name in the client either ("#12767" in Gear): Classic's
+        names = {num(r["entry"]): str(r.get("name") or "") for r in rows_as_dicts(data["item_template"])}
+        for iid, rec in gear.items():
+            if str(iid) not in snap["items"] and names.get(iid):
+                f = (rec.split("|") + [""] * 16)[:16]
+                f[15] = names[iid].replace("|", "/")
+                gear[iid] = "|".join(f)
         unob = set(unobtainable_ids(data)) | set(extra)
         classic["unobtainable"] = pack_ids(sorted(unob))
         snap_build = snap.get("build", "?")

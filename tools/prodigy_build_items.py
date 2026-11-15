@@ -12,6 +12,9 @@ so item tooltips and the Gear page don't load the full loot tables.
 
 Output (two data domains in one Data.lua, format 1, fields joined by "|", empty field = nil):
   gear[itemID]    = class | subclass | slot | quality | ilvl | req | classes | races | bonding | set | armor | dps | speed | stats
+                    | forever | name
+                    forever: 1 when the values are Forever's server's (forever_overlay); name: only for items new in
+                    Forever (Classic's names come from the client or QuestieDB).
                     weapons (class 2) and armor (class 4) with an equip slot only. classes/races: the bit masks, empty when
                     any may use it. dps in tenths, speed in ms. stats: "type=value,..." in decimal (values may be negative).
   itemsrc[itemID] = drops | dropN | world | vendors | quests | objects | objectN | containers | pickpocket | starts
@@ -289,7 +292,10 @@ def classic_ids(data) -> dict:
 # designers' placeholders ([PH]), NPC-only weapons ("Monster - Axe"), test, retired and debug items, and anything that
 # asks for a level above the cap. Gear lists these only under "Unobtainable". Checked against the c33f90b dump: 1,107
 # items, every one a placeholder, NPC weapon, test or retired item ("^old" was dropped: Old Greatsword is real).
-NOT_GEAR = re.compile(r"^\s*\[|^ph\b|^monster\s*-|\btest\b|\bqa\b|deprecated|unused|\bdnd\b|\bdebug\b|^zz", re.I)
+# 2026-11-15 (the user saw "90 Epic Rogue Neck" in Browse, no model): Blizzard's numbered test kits ("90 Epic Warrior
+# Helm", "63 Green Warrior Axe"), 118 items; every other gear name starting with a digit already says "Test".
+NOT_GEAR = re.compile(r"^\s*\[|^ph\b|^monster\s*-|\btest\b|\bqa\b|deprecated|unused|\bdnd\b|\bdebug\b|^zz"
+                      r"|^\d+ (epic|green|blue|rare|purple|white|gr[ae]y|common|uncommon)\b", re.I)
 MAX_LEVEL = 60
 
 
@@ -377,8 +383,8 @@ def forever_overlay(gear: dict, snap: dict) -> tuple[dict, list]:
     for key, s in snap["items"].items():
         iid = int(key)
         old = gear.get(iid)
-        f = old.split("|") + [""] * 14 if old else [""] * 14
-        f = f[:14]
+        f = old.split("|") + [""] * 16 if old else [""] * 16
+        f = f[:16]
         classic_stats = {}
         for part in f[13].split(","):
             k, _, v = part.partition("=")
@@ -402,7 +408,9 @@ def forever_overlay(gear: dict, snap: dict) -> tuple[dict, list]:
         f[11] = str(round(dps * 10)) if dps else ""
         f[12] = str(s["speed"]) if s.get("speed") else (f[12] if s["class"] == 2 else "")
         f[13] = stats_text(stats)
+        f[14] = "1"  # forever: the server's values (Gear doesn't tag the row "Unconfirmed")
         if not old:
+            f[15] = (s.get("name") or "").replace("|", "/")  # the client has no name before it has seen the item
             f[6], f[7] = mask(s.get("classes"), CLASS_BITS), mask(s.get("races"), RACE_BITS)
             if NOT_GEAR.search(s.get("name") or "") or (s.get("req") or 0) > MAX_LEVEL or not slot:
                 unob.append(iid)
@@ -699,7 +707,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
              f"-- (https://github.com/cmangos/classic-db, commit {commit}). GPL-3.0, see LICENSE.md. Don't edit; rebuild.",
              'PRODIGY:AddData("gear", {', "\tformat = 1,",
              '\tfields = { "class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", '
-             '"bonding:n", "set:n", "armor:n", "dps:n", "speed:n", "stats:s" },', "\trecords = {"]
+             '"bonding:n", "set:n", "armor:n", "dps:n", "speed:n", "stats:s", "forever:b", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("itemsrc", {', "\tformat = 1,",
               '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '

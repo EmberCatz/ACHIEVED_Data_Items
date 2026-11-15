@@ -19,7 +19,8 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     choices), container items and creatures you can pick it from. starts: the quest the item starts.
   classic         no records; indexes.ids = { creature = IdSet, item = IdSet, quest = IdSet }: every id Classic has, so
                   PRODIGY can mark what's new in Forever (an id missing from these sets). Also companion = IdSet:
-                  items that may be companion pets (see companion_candidates); the game says which are.
+                  items that may be companion pets (see companion_candidates); the game says which are; and
+                  unobtainable = IdSet: gear no player can have (see unobtainable_gear).
   tame[npcID]     = family | minLevel | maxLevel | rank | name: beasts a hunter can tame (CreatureTypeFlags 1).
   cooking[spellID] = item | skill | source | reagents | name: every Classic cooking recipe by its craft spell (the id
                     the profession window and UNIT_SPELLCAST_SUCCEEDED use). item: the food it makes; skill: the
@@ -46,7 +47,7 @@ from prodigy_build_data import pack_ids  # noqa: E402
 TABLES = ("creature_template", "creature_loot_template", "reference_loot_template", "item_template", "npc_vendor",
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
           "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template", "creature",
-          "creature_questrelation")
+          "creature_questrelation", "creature_involvedrelation")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 MAX_DEPTH = 3
@@ -75,8 +76,43 @@ def num(v) -> int:
 
 
 # ------------------------------------------------------------------------------------------- gear
+# On-equip spell auras -> our stat codes (200+; the item's own stat_type ids stay below 200). Classic keeps spell damage,
+# healing, attack power, crit, hit, mp5 and defense on equip spells, not in stat_type columns.
+SPELL_ALL = 126  # school mask of every magic school (127 with physical)
+EQUIP_AURAS = {13: 200, 135: 201, 99: 202, 124: 203, 52: 204, 57: 205, 71: 205, 54: 206, 55: 207, 85: 208, 49: 210, 47: 211,
+               51: 212}
+DEFENSE_SKILL = 95  # aura 30 (skill) on the defense skill -> 209
+
+
+def equip_effects(data) -> dict:
+    """spell id -> {stat code: value} for the auras gear uses. Aura 13 on one school only -> 214 (school damage)."""
+    out = {}
+    cols_rows = data.get("spell_template")
+    if not cols_rows:
+        return out
+    for r in rows_as_dicts(cols_rows):
+        eff = {}
+        for i in (1, 2, 3):
+            aura = num(r.get(f"EffectApplyAuraName{i}") or 0)
+            value = num(r.get(f"EffectBasePoints{i}") or 0) + 1
+            misc = num(r.get(f"EffectMiscValue{i}") or 0)
+            code = EQUIP_AURAS.get(aura)
+            if aura == 13 and misc not in (SPELL_ALL, SPELL_ALL + 1):
+                code = 214 if misc else None
+            if aura == 85 and misc != 0:
+                code = None  # regen of rage/energy, not mana
+            if aura == 30:
+                code = 209 if misc == DEFENSE_SKILL else None
+            if code and value > 0:
+                eff[code] = eff.get(code, 0) + value
+        if eff:
+            out[num(r["Id"])] = eff
+    return out
+
+
 def gear_records(data) -> dict:
     out = {}
+    effects = equip_effects(data)
     for r in rows_as_dicts(data["item_template"]):
         cls, slot = num(r["class"]), num(r["InventoryType"])
         if cls not in (2, 4) or slot <= 0:
@@ -89,6 +125,10 @@ def gear_records(data) -> dict:
         for col, code in RES.items():
             if num(r[col]):
                 stats[code] = num(r[col])
+        for i in range(1, 6):  # on-equip spells (trigger 1)
+            if num(r.get(f"spelltrigger_{i}") or 0) == 1:
+                for code, v in effects.get(num(r.get(f"spellid_{i}") or 0), {}).items():
+                    stats[code] = stats.get(code, 0) + v
         delay = num(r["delay"])
         dps = ""
         if cls == 2 and delay > 0:
@@ -205,6 +245,10 @@ def source_records(data) -> dict:
 
     out = {}
     recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
+    # gear (2026-11-14, the Gear page's recommendations): its vendors and its quest givers get places too
+    gear_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"])
+                  if num(r["class"]) in (2, 4) and num(r["InventoryType"]) > 0}
+    recipe_items_or_gear = recipe_items | gear_items
     for item in recipe_items:
         e = src.get(item)
         if e:
@@ -234,7 +278,26 @@ def classic_ids(data) -> dict:
     def ids(table, col):
         return pack_ids(num(r[col]) for r in rows_as_dicts(data[table]))
     return {"creature": ids("creature_template", "Entry"), "item": ids("item_template", "entry"),
-            "quest": ids("quest_template", "entry"), "companion": companion_candidates(data)}
+            "quest": ids("quest_template", "entry"), "companion": companion_candidates(data),
+            "unobtainable": unobtainable_gear(data)}
+
+
+# Gear no player can have (2026-11-15: "[PH] Brilliant Dawn Hat", item level 100, showed in Gear's Browse): the
+# designers' placeholders ([PH]), NPC-only weapons ("Monster - Axe"), test, retired and debug items, and anything that
+# asks for a level above the cap. Gear lists these only under "Unobtainable". Checked against the c33f90b dump: 1,107
+# items, every one a placeholder, NPC weapon, test or retired item ("^old" was dropped: Old Greatsword is real).
+NOT_GEAR = re.compile(r"^\s*\[|^ph\b|^monster\s*-|\btest\b|\bqa\b|deprecated|unused|\bdnd\b|\bdebug\b|^zz", re.I)
+MAX_LEVEL = 60
+
+
+def unobtainable_gear(data) -> str:
+    out = []
+    for r in rows_as_dicts(data["item_template"]):
+        if num(r["class"]) not in (2, 4) or num(r["InventoryType"]) <= 0:
+            continue
+        if NOT_GEAR.search(str(r.get("name") or "")) or num(r["RequiredLevel"]) > MAX_LEVEL:
+            out.append(num(r["entry"]))
+    return pack_ids(out)
 
 
 def companion_candidates(data) -> str:
@@ -397,10 +460,42 @@ def trainer_records(data) -> dict:
     return out
 
 
+ALLIANCE_RACES, HORDE_RACES = 77, 178  # human, dwarf, night elf, gnome / orc, undead, tauren, troll
+
+
+def creature_sides(data) -> dict:
+    """A creature's side from classic-db alone (the dump has no faction templates): the quests that creatures of its
+    faction template give or take. Ten times more one side's race-locked quests than the other's (and at least 3) =
+    that side ("A" / "H"); race-locked quests of both = "N" (Booty Bay, Gadgetzan); no evidence = no entry."""
+    races = {num(r["entry"]): num(r.get("RequiredRaces") or 0) for r in rows_as_dicts(data["quest_template"])}
+    faction = {num(r["Entry"]): num(r.get("Faction") or 0) for r in rows_as_dicts(data["creature_template"])}
+    tally = {}
+    for table in ("creature_questrelation", "creature_involvedrelation"):
+        for r in rows_as_dicts(data.get(table) or ((), ())):
+            f, mask = faction.get(num(r["id"])), races.get(num(r["quest"]), 0)
+            if f is None or not mask:
+                continue
+            t = tally.setdefault(f, [0, 0])
+            if mask & ALLIANCE_RACES and not mask & HORDE_RACES:
+                t[0] += 1
+            elif mask & HORDE_RACES and not mask & ALLIANCE_RACES:
+                t[1] += 1
+    side_of = {}
+    for f, (a, h) in tally.items():
+        if a >= 3 and a >= 10 * h:
+            side_of[f] = "A"
+        elif h >= 3 and h >= 10 * a:
+            side_of[f] = "H"
+        elif a and h:
+            side_of[f] = "N"
+    return {entry: side_of[f] for entry, f in faction.items() if f in side_of}
+
+
 def npc_places(data, wanted: set) -> dict:
     """Name and up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them) of the creatures PRODIGY
     shows on a map: recipe and reagent vendors, profession trainers, recipe quest givers, recipe droppers."""
     names = {num(r["Entry"]): (r.get("Name") or "").replace("|", "/") for r in rows_as_dicts(data["creature_template"])}
+    sides = creature_sides(data) if "quest_template" in data else {}
     spawns = {}
     for r in rows_as_dicts(data["creature"]):
         npc = num(r["id"])
@@ -408,7 +503,9 @@ def npc_places(data, wanted: set) -> dict:
             lst = spawns.setdefault(npc, [])
             if len(lst) < MAX_SPAWNS:
                 lst.append(f"{num(r['map'])}:{round(float(r['position_x']))}:{round(float(r['position_y']))}")
-    return {npc: f"{names.get(npc, '')}|{';'.join(spawns[npc])}" for npc in wanted if npc in spawns}
+    # (a creature without a spawn still gets its name: sellers and droppers spawned by scripts showed as "#id")
+    return {npc: f"{names.get(npc, '')}|{';'.join(spawns.get(npc, []))}|{sides.get(npc, '')}" for npc in wanted
+            if npc in spawns or names.get(npc)}
 
 
 DROPPERS = set()  # creatures that drop a recipe item (top drops), filled by source_records
@@ -416,6 +513,10 @@ DROPPERS = set()  # creatures that drop a recipe item (top drops), filled by sou
 
 def wanted_npcs(data, trainers: dict, cooking: dict) -> set:
     recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
+    # gear (2026-11-14, the Gear page's recommendations): its vendors and its quest givers get places too
+    gear_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"])
+                  if num(r["class"]) in (2, 4) and num(r["InventoryType"]) > 0}
+    recipe_items_or_gear = recipe_items | gear_items
     reagents = set()
     for rec in cooking.values():
         for part in rec.split("|")[3].split(","):
@@ -423,13 +524,13 @@ def wanted_npcs(data, trainers: dict, cooking: dict) -> set:
                 reagents.add(int(part.split(":")[0]))
     want = set(DROPPERS)
     for r in rows_as_dicts(data["npc_vendor"]):
-        if num(r["item"]) in recipe_items or num(r["item"]) in reagents:
+        if num(r["item"]) in recipe_items_or_gear or num(r["item"]) in reagents:
             want.add(num(r["entry"]))
     for npcs in trainers.values():
         want |= npcs
     reward_cols = [f"RewChoiceItemId{i}" for i in range(1, 7)] + [f"RewItemId{i}" for i in range(1, 5)]
     recipe_quests = {num(r["entry"]) for r in rows_as_dicts(data["quest_template"])
-                     if any(num(r[c]) in recipe_items for c in reward_cols)}
+                     if any(num(r[c]) in recipe_items_or_gear for c in reward_cols)}
     for r in rows_as_dicts(data["creature_questrelation"]):
         if num(r["quest"]) in recipe_quests:
             want.add(num(r["id"]))
@@ -490,7 +591,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
     lines += ["\t},", "})", 'PRODIGY:AddData("recipe", {', "\tformat = 1,",
               '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s" },',
+    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s" },',
               "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]

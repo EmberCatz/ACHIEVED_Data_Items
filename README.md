@@ -18,7 +18,15 @@ reference, gameobject, item and pickpocketing loot tables, `gameobject_template`
 recipes every cook starts with (Charred Wolf Meat, Roasted Boar Meat) are named in the build script: they come with
 the skill in the client's own data, not the dump; so do six leatherworking starters (a profession window on Forever confirmed them).
 
-These are **Classic's** values. WoW: Forever may have changed items and drops, so PRODIGY labels them "Classic data".
+Gear values from **Forever's server** (since 2026-11-15): Forever's client holds many items as only an id, an icon
+and a slot; their levels, stats and effects come from the server when the game asks. PRODIGY's
+`/prodigy probe items stats` asked for every weapon and armor piece the client knows (client 1.60.1.70938); the
+answers are in `tools/forever_items.json`, and the build lays them over Classic's values: quality, item level,
+required level, binding, armor, weapon damage and speed, stats and equip effects for 9,676 Classic items (2,448 of
+them read differently than in Classic), plus 3,334 items new in Forever (without sources). Class and race limits,
+item sets and every source (drops, vendors, quests, chests) stay Classic's, so PRODIGY says "Stats from Forever's
+server, sources from Classic". Items the server didn't answer for keep Classic's values. In game, PRODIGY also reads
+the client's own values for any item it already has cached, so a later patch shows before a rebuild.
 
 ## License
 

@@ -1,6 +1,9 @@
 """Build PRODIGY_Data_Items from CMaNGOS classic-db (GPL-3.0): a gear database and where every item comes from.
 
-    .venv\\Scripts\\python -I prodigy_build_items.py <ClassicDB_*.sql.gz> [out_dir] [--commit <classic-db commit>]
+    .venv\\Scripts\\python -I prodigy_build_items.py <ClassicDB_*.sql.gz> [out_dir] [--commit <classic-db commit>] [--classic-only]
+
+Gear records get Forever's server values from data/forever_items.json when it's there (see forever_overlay; written by
+prodigy_items_compare.py --snapshot after `/prodigy probe items stats` in game); --classic-only leaves them out.
 
 Source: https://github.com/cmangos/classic-db (Full_DB/ClassicDB_1_12_1_*.sql.gz). The output addon is GPL-3.0 like its
 source and ships this script and prodigy_build_loot.py (tools/; the loot rules live there) and classic-db's LICENSE.md.
@@ -291,13 +294,123 @@ MAX_LEVEL = 60
 
 
 def unobtainable_gear(data) -> str:
+    return pack_ids(unobtainable_ids(data))
+
+
+def unobtainable_ids(data) -> list:
     out = []
     for r in rows_as_dicts(data["item_template"]):
         if num(r["class"]) not in (2, 4) or num(r["InventoryType"]) <= 0:
             continue
         if NOT_GEAR.search(str(r.get("name") or "")) or num(r["RequiredLevel"]) > MAX_LEVEL:
             out.append(num(r["entry"]))
-    return pack_ids(out)
+    return out
+
+
+# ------------------------------------------------------------------------------------------- Forever's server values
+# 2026-11-15: many items are only an id, icon and slot in Forever's client; levels, stats and effects come from the
+# server once something asks (wowforever.wclbox.com/en/yincang). `/prodigy probe items stats` asked for every Classic
+# weapon and armor piece and the named new ones; `prodigy_items_compare.py --snapshot` keeps the answers in
+# data/forever_items.json. 2,448 of 9,676 Classic items read differently there. forever_overlay lays those values over
+# Classic's records and adds the new items, so Gear shows what the game shows.
+#
+# The client's GetItemStats keys (ITEM_MOD_ and _SHORT dropped) -> our stat codes. Found from that run: ratings stand
+# for Classic's percentages at a fixed rate (crit 14 per 1 %, hit 10, dodge 12, parry 15, block 5) and the client
+# doesn't tell spell crit or hit from melee; SPELL_POWER is "damage and healing by up to X" (200 and 201 both X);
+# ATTACK_POWER is melee and ranged (202 and 203 both X, as Classic writes it with two auras). Resistances come twice
+# (RESISTANCE2 and FIRE_RESISTANCE): the named copy is skipped. PRODIGY's Items.ClientStats mirrors this table.
+CLIENT_CODES = {"AGILITY": (3,), "STRENGTH": (4,), "INTELLECT": (5,), "SPIRIT": (6,), "STAMINA": (7,),
+                "RESISTANCE1": (101,), "RESISTANCE2": (102,), "RESISTANCE3": (103,), "RESISTANCE4": (104,),
+                "RESISTANCE5": (105,), "RESISTANCE6": (106,), "SPELL_POWER": (200, 201), "SPELL_DAMAGE_DONE": (200,),
+                "SPELL_HEALING_DONE": (201,), "ATTACK_POWER": (202, 203), "RANGED_ATTACK_POWER": (203,),
+                "CRIT_RATING": (204,), "HIT_RATING": (206,), "MANA_REGENERATION": (208,),
+                "DEFENSE_SKILL_RATING": (209,), "DODGE_RATING": (210,), "PARRY_RATING": (211,), "BLOCK_RATING": (212,)}
+for _school in ("HOLY", "FIRE", "NATURE", "FROST", "SHADOW", "ARCANE"):
+    CLIENT_CODES[f"{_school}_DAMAGE_DONE"] = (214,)
+RATING = {"CRIT_RATING": 14, "HIT_RATING": 10, "DODGE_RATING": 12, "PARRY_RATING": 15, "BLOCK_RATING": 5}
+NOT_STATS = {"RESISTANCE0", "DAMAGE_PER_SECOND", "HOLY_RESISTANCE", "FIRE_RESISTANCE", "NATURE_RESISTANCE",
+             "FROST_RESISTANCE", "SHADOW_RESISTANCE", "ARCANE_RESISTANCE"}
+EQUIP = {"INVTYPE_HEAD": 1, "INVTYPE_NECK": 2, "INVTYPE_SHOULDER": 3, "INVTYPE_BODY": 4, "INVTYPE_CHEST": 5,
+         "INVTYPE_WAIST": 6, "INVTYPE_LEGS": 7, "INVTYPE_FEET": 8, "INVTYPE_WRIST": 9, "INVTYPE_HAND": 10,
+         "INVTYPE_FINGER": 11, "INVTYPE_TRINKET": 12, "INVTYPE_WEAPON": 13, "INVTYPE_SHIELD": 14, "INVTYPE_RANGED": 15,
+         "INVTYPE_CLOAK": 16, "INVTYPE_2HWEAPON": 17, "INVTYPE_BAG": 18, "INVTYPE_TABARD": 19, "INVTYPE_ROBE": 20,
+         "INVTYPE_WEAPONMAINHAND": 21, "INVTYPE_WEAPONOFFHAND": 22, "INVTYPE_HOLDABLE": 23, "INVTYPE_AMMO": 24,
+         "INVTYPE_THROWN": 25, "INVTYPE_RANGEDRIGHT": 26, "INVTYPE_QUIVER": 27, "INVTYPE_RELIC": 28}
+CLASS_BITS = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16, "Shaman": 64, "Mage": 128,
+              "Warlock": 256, "Druid": 1024}
+RACE_BITS = {"Human": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16, "Tauren": 32, "Gnome": 64, "Troll": 128}
+SNAPSHOT = HERE / "data" / "forever_items.json"
+
+
+def client_codes(st: dict) -> tuple[dict, list]:
+    """GetItemStats (keys shortened) -> ({code: value}, [keys we have no code for])."""
+    out, unknown = {}, []
+    for k, v in st.items():
+        if k in NOT_STATS:
+            continue
+        codes = CLIENT_CODES.get(k)
+        if codes is None:
+            unknown.append(f"{k}={v:g}")
+            continue
+        v = round(v / RATING[k], 2) if k in RATING else v
+        for code in codes:
+            out[code] = out.get(code, 0) + v
+    return out, unknown
+
+
+def stats_text(stats: dict) -> str:
+    return ",".join(f"{k}={v:g}" for k, v in sorted(stats.items()) if v)
+
+
+def mask(names, bits) -> str:
+    """"" (anyone) unless every name is known."""
+    if not names or any(n not in bits for n in names):
+        return ""
+    return str(sum(bits[n] for n in set(names)))
+
+
+def forever_overlay(gear: dict, snap: dict) -> tuple[dict, list]:
+    """Classic's gear records with the server's values laid over them, plus the new items -> (gear, new unobtainable
+    ids). Kept from Classic: class and race limits (the tooltip says them only for new items), the item set, weapon
+    speed when the tooltip had none, and spell crit/hit where Classic had them (the client folds them into crit/hit)."""
+    out, unob = dict(gear), []
+    for key, s in snap["items"].items():
+        iid = int(key)
+        old = gear.get(iid)
+        f = old.split("|") + [""] * 14 if old else [""] * 14
+        f = f[:14]
+        classic_stats = {}
+        for part in f[13].split(","):
+            k, _, v = part.partition("=")
+            if k.isdigit():
+                classic_stats[int(k)] = float(v)
+        stats, _ = client_codes(s["stats"])
+        for spell, melee in ((205, 204), (207, 206)):
+            if spell in classic_stats and melee not in classic_stats and melee in stats:
+                stats[spell] = stats.pop(melee)
+        slot = EQUIP.get(s["equip"], 0)
+        if old and slot == 5 and f[2] == "20":
+            slot = 20
+        dps = s["stats"].get("DAMAGE_PER_SECOND")
+        armor = int(s["stats"].get("RESISTANCE0", 0))
+        f[0], f[1], f[2] = str(s["class"]), str(s["sub"]), str(slot or f[2])
+        f[3] = str(s["quality"]) if s.get("quality") is not None else f[3]
+        f[4] = str(s["ilvl"]) if s.get("ilvl") is not None else f[4]
+        f[5] = str(s["req"]) if s.get("req") else ""
+        f[8] = str(s["bind"]) if s.get("bind") else ""
+        f[10] = str(armor) if armor else ""
+        f[11] = str(round(dps * 10)) if dps else ""
+        f[12] = str(s["speed"]) if s.get("speed") else (f[12] if s["class"] == 2 else "")
+        f[13] = stats_text(stats)
+        if not old:
+            f[6], f[7] = mask(s.get("classes"), CLASS_BITS), mask(s.get("races"), RACE_BITS)
+            if NOT_GEAR.search(s.get("name") or "") or (s.get("req") or 0) > MAX_LEVEL or not slot:
+                unob.append(iid)
+        while f and f[-1] == "":
+            f.pop()
+        out[iid] = "|".join(f)
+    return out, unob
+
 
 
 def companion_candidates(data) -> str:
@@ -548,9 +661,18 @@ def recipe_records(data) -> dict:
     return out
 
 
-def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") -> dict:
+def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None) -> dict:
+    """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear."""
     data = read_dump(dump)
     gear, sources, classic, tame = gear_records(data), source_records(data), classic_ids(data), tame_records(data)
+    snap_build = None
+    if forever:
+        import json
+        snap = json.loads(forever.read_text(encoding="utf-8"))
+        gear, extra = forever_overlay(gear, snap)
+        unob = set(unobtainable_ids(data)) | set(extra)
+        classic["unobtainable"] = pack_ids(sorted(unob))
+        snap_build = snap.get("build", "?")
     cooking, recipes = cooking_records(data), recipe_records(data)
     trainers = trainer_records(data)
     places = npc_places(data, wanted_npcs(data, trainers, cooking))
@@ -559,8 +681,11 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.toc").write_text(
         "## Interface: 16001\n"
-        "## Title: PRODIGY data: items (Classic)\n"
-        "## Notes: Gear database, item sources (drops, vendors, quests, chests) and tameable beasts from CMaNGOS classic-db (Classic values).\n"
+        "## Title: PRODIGY data: items (" + ("Classic + Forever" if snap_build else "Classic") + ")\n"
+        + ("## Notes: Gear database, item sources (drops, vendors, quests, chests) and tameable beasts from CMaNGOS classic-db (Classic values).\n"
+           if not snap_build else
+           f"## Notes: Gear database (CMaNGOS classic-db, with Forever's server values from client {snap_build} laid over it), item sources (drops, vendors, quests, chests) and tameable beasts (Classic values).\n")
+        + "## X-PRODIGY-Forever: " + (snap_build or "") + "\n"
         "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
         "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
@@ -569,7 +694,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
         "Data.lua\n", encoding="utf-8")
     q = loot.lua_string
-    lines = ["-- Generated by tools/prodigy_build_items.py from CMaNGOS classic-db",
+    lines = ["-- Generated by tools/prodigy_build_items.py from CMaNGOS classic-db"
+             + (f" and Forever's server values (client {snap_build}, data/forever_items.json)" if snap_build else ""),
              f"-- (https://github.com/cmangos/classic-db, commit {commit}). GPL-3.0, see LICENSE.md. Don't edit; rebuild.",
              'PRODIGY:AddData("gear", {', "\tformat = 1,",
              '\tfields = { "class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", '
@@ -602,7 +728,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown") ->
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "prodigy_build_loot.py", HERE / "prodigy_build_data.py"):
         shutil.copy2(script, tools / script.name)
-    return {"folder": folder, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
+    if forever:
+        (folder / "tools").mkdir(exist_ok=True)
+        shutil.copy2(forever, folder / "tools" / forever.name)
+    return {"folder": folder, "forever": snap_build, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
 
 
 def main() -> None:
@@ -612,10 +741,13 @@ def main() -> None:
         i = args.index("--commit")
         commit = args[i + 1]
         del args[i:i + 2]
+    forever = None if "--classic-only" in args else (SNAPSHOT if SNAPSHOT.exists() else None)
+    if "--classic-only" in args:
+        args.remove("--classic-only")
     if not args:
         sys.exit(__doc__)
     out = pathlib.Path(args[1]) if len(args) > 1 else HERE.parent
-    print(build(pathlib.Path(args[0]), out, commit))
+    print(build(pathlib.Path(args[0]), out, commit, forever))
 
 
 if __name__ == "__main__":

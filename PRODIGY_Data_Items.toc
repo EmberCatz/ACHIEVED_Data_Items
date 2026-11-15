@@ -1,6 +1,7 @@
 ## Interface: 16001
-## Title: PRODIGY data: items (Classic)
-## Notes: Gear database, item sources (drops, vendors, quests, chests) and tameable beasts from CMaNGOS classic-db (Classic values).
+## Title: PRODIGY data: items (Classic + Forever)
+## Notes: Gear database (CMaNGOS classic-db, with Forever's server values from client 1.60.1.70938 laid over it), item sources (drops, vendors, quests, chests) and tameable beasts (Classic values).
+## X-PRODIGY-Forever: 1.60.1.70938
 ## Author: EmberCatz (data: CMaNGOS classic-db contributors)
 ## LoadOnDemand: 1
 ## Dependencies: PRODIGY

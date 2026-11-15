@@ -612,21 +612,50 @@ def creature_sides(data) -> dict:
     return {entry: side_of[f] for entry, f in faction.items() if f in side_of}
 
 
+# Creature types left out of the zone list (This zone page, 2026-11-15): critters, "not specified" (triggers, bunnies)
+# and totems. Everything else with a spawn gets a place, so the page can tell which creatures live in a zone.
+NOT_CREATURES = {8, 10, 11}
+ZONE_SPAWNS = 2  # spawns kept for a creature only the zone list needs (its zone is judged from them)
+
+
 def npc_places(data, wanted: set) -> dict:
-    """Name and up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them) of the creatures PRODIGY
-    shows on a map: recipe and reagent vendors, profession trainers, recipe quest givers, recipe droppers."""
-    names = {num(r["Entry"]): (r.get("Name") or "").replace("|", "/") for r in rows_as_dicts(data["creature_template"])}
+    """Name, up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them), side, creature type, rank
+    and level range of the creatures PRODIGY shows on a map (recipe and reagent vendors, profession trainers, recipe
+    quest givers, recipe droppers) and, with ZONE_SPAWNS spawns, of every other creature the This zone page lists:
+    real (NOT_REAL), not a critter, trigger or totem, and on no side (a side = a faction's townsfolk)."""
+    templates = {num(r["Entry"]): r for r in rows_as_dicts(data["creature_template"])}
+    names = {e: (r.get("Name") or "").replace("|", "/") for e, r in templates.items()}
     sides = creature_sides(data) if "quest_template" in data else {}
-    spawns = {}
+
+    def listed(npc):
+        if npc in wanted:
+            return MAX_SPAWNS
+        r = templates.get(npc)
+        if r is None or npc in sides or NOT_REAL.search(names.get(npc, "")):
+            return 0
+        if num(r.get("CreatureType") or 0) in NOT_CREATURES:
+            return 0
+        return ZONE_SPAWNS
+
+    spawns, keep = {}, {}
     for r in rows_as_dicts(data["creature"]):
         npc = num(r["id"])
-        if npc in wanted:
+        if npc not in keep:
+            keep[npc] = listed(npc)
+        if keep[npc]:
             lst = spawns.setdefault(npc, [])
-            if len(lst) < MAX_SPAWNS:
+            if len(lst) < keep[npc]:
                 lst.append(f"{num(r['map'])}:{round(float(r['position_x']))}:{round(float(r['position_y']))}")
+
+    def extra(npc):
+        r = templates.get(npc) or {}
+        lo, hi = num(r.get("MinLevel") or 0), num(r.get("MaxLevel") or 0)
+        level = "" if not lo else (str(lo) if hi in (0, lo) else f"{lo}-{hi}")
+        return f"{num(r.get('CreatureType') or 0)}|{num(r.get('Rank') or 0)}|{level}"
+
     # (a creature without a spawn still gets its name: sellers and droppers spawned by scripts showed as "#id")
-    return {npc: f"{names.get(npc, '')}|{';'.join(spawns.get(npc, []))}|{sides.get(npc, '')}" for npc in wanted
-            if npc in spawns or names.get(npc)}
+    ids = {npc for npc in wanted if npc in spawns or names.get(npc)} | set(spawns)
+    return {npc: f"{names.get(npc, '')}|{';'.join(spawns.get(npc, []))}|{sides.get(npc, '')}|{extra(npc)}" for npc in ids}
 
 
 DROPPERS = set()  # creatures that drop a recipe item (top drops), filled by source_records
@@ -732,7 +761,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += ["\t},", "})", 'PRODIGY:AddData("recipe", {', "\tformat = 1,",
               '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s" },',
+    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s" },',
               "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]

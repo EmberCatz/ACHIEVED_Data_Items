@@ -7,7 +7,9 @@ rank) for PRODIGY's Hunter pets page, every creature, item and quest id Classic 
 Forever), the items that may be companion pets (PRODIGY asks the game which are), and every Classic cooking recipe
 (the food it makes, its reagents and skill, trainer or recipe item) for PRODIGY's Cookbook, plus the recipes of the other
 professions (alchemy, blacksmithing, enchanting, engineering, leatherworking, tailoring, first aid, smelting: craft
-spell, skill, trainer or recipe item, item made), which PRODIGY checks against the spells your character knows. It is an optional,
+spell, skill, trainer or recipe item, item made), which PRODIGY checks against the spells your character knows; and where
+creatures live (up to three spawns, side, creature type, rank, levels: every real creature with a spawn since
+2026-11-15, for PRODIGY's This zone page). It is an optional,
 load-on-demand data addon: nothing loads until PRODIGY needs it, and never in combat.
 
 ## Where the data comes from

@@ -325,7 +325,7 @@ def unobtainable_ids(data) -> list:
 # 2026-11-15: many items are only an id, icon and slot in Forever's client; levels, stats and effects come from the
 # server once something asks (wowforever.wclbox.com/en/yincang). `/prodigy probe items stats` asked for every Classic
 # weapon and armor piece and the named new ones; `prodigy_items_compare.py --snapshot` keeps the answers in
-# data/forever_items.json. 2,448 of 9,676 Classic items read differently there. forever_overlay lays those values over
+# data/forever_items.json. 2,462 of 9,710 Classic items read differently there (client 1.60.1.70959). forever_overlay lays those values over
 # Classic's records and adds the new items, so Gear shows what the game shows.
 #
 # The client's GetItemStats keys (ITEM_MOD_ and _SHORT dropped) -> our stat codes. Found from that run: ratings stand

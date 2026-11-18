@@ -34,6 +34,9 @@ Since 2026-11-18 the build also reads the **client's item tables with the server
 (`tools/forever_client_items.json`, from the client's shipped Item and ItemSparse tables via wago.tools and its
 hotfix cache `DBCache.bin`; `devenv/prodigy_dbcache.py`). They agree with the server's answers above on all but 9
 values; where they differ, the tables win for quality, item level, required level and binding (they are newer).
+The same cache says which items the server has **no row** for: 989 Classic items (Tier 2, Zul'Gurub, Ahn'Qiraj and
+Naxxramas pieces, some recipes) on 2026-11-18. They ship as the `notserved` set; PRODIGY lists them as "Not in the
+game yet", and a later rebuild takes them off when the server starts answering for them.
 
 ## License
 

@@ -59,6 +59,7 @@ import prodigy_build_loot as loot  # noqa: E402
 from prodigy_build_data import pack_ids  # noqa: E402
 
 TABLES = ("creature_template", "creature_loot_template", "reference_loot_template", "item_template", "npc_vendor",
+          "npc_vendor_template",
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
           "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template", "creature",
           "creature_questrelation", "creature_involvedrelation")
@@ -196,6 +197,21 @@ def mark_world(ref, refs, world, depth):
         mark_world(inner, refs, world, depth + 1)
 
 
+def vendor_pairs(data):
+    """(creature entry, item) for everything a vendor sells: its own npc_vendor rows and the npc_vendor_template its
+    creature_template points to (VendorTemplateId). 2026-11-18, the user's recorder: Kharanos' Kreg Bilmn and Golorn
+    Frostbeard sell from templates, and their goods had no vendor here (118 vendors, 164 template rows)."""
+    for r in rows_as_dicts(data["npc_vendor"]):
+        yield num(r["entry"]), num(r["item"])
+    by_template = {}
+    for r in rows_as_dicts(data.get("npc_vendor_template") or ([], [])):
+        by_template.setdefault(num(r["entry"]), []).append(num(r["item"]))
+    if by_template:
+        for r in rows_as_dicts(data["creature_template"]):
+            for item in by_template.get(num(r.get("VendorTemplateId") or 0), ()):
+                yield num(r["Entry"]), item
+
+
 def source_records(data) -> dict:
     refs = loot.resolve(loot.numeric_rows(data["reference_loot_template"]))
     creature_loot = loot.resolve(r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0)
@@ -245,8 +261,8 @@ def source_records(data) -> dict:
         chances, _ = fold(t, refs, ref_users)
         for item in chances:
             entry(item)["containers"].add(container)
-    for r in rows_as_dicts(data["npc_vendor"]):
-        entry(num(r["item"]))["vendors"].add(num(r["entry"]))
+    for npc, item in vendor_pairs(data):
+        entry(item)["vendors"].add(npc)
     reward_cols = [f"RewChoiceItemId{i}" for i in range(1, 7)] + [f"RewItemId{i}" for i in range(1, 5)]
     for r in rows_as_dicts(data["quest_template"]):
         for col in reward_cols:
@@ -745,9 +761,9 @@ def wanted_npcs(data, trainers: dict, cooking: dict, recipes: dict | None = None
             if part:
                 reagents.add(int(part.split(":")[0]))
     want = set(DROPPERS)
-    for r in rows_as_dicts(data["npc_vendor"]):
-        if num(r["item"]) in recipe_items_or_gear or num(r["item"]) in reagents:
-            want.add(num(r["entry"]))
+    for npc, item in vendor_pairs(data):
+        if item in recipe_items_or_gear or item in reagents:
+            want.add(npc)
     for npcs in trainers.values():
         want |= npcs
     reward_cols = [f"RewChoiceItemId{i}" for i in range(1, 7)] + [f"RewItemId{i}" for i in range(1, 5)]
@@ -888,6 +904,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
             print(f"Client tables {client.get('build')} (hotfixes laid over): {counts}")
             if client.get("quests"):  # Forever's quest ids, for /prodigy probe quests (classic ids: "quest")
                 classic["clientquest"] = pack_ids(client["quests"])
+            # Classic items the server said it has no row for (prodigy_dbcache.absent; 2026-11-18: 989, T2, ZG, AQ,
+            # Naxx): not in the game yet. PRODIGY's Items.Unobtainable says "server" for them.
+            if client.get("absent"):
+                classic["notserved"] = pack_ids(sorted(set(client["absent"]) & classic_set))
         # Classic gear the server never answered for has no name in the client either ("#12767" in Gear): Classic's
         names = {num(r["entry"]): str(r.get("name") or "") for r in rows_as_dicts(data["item_template"])}
         for iid, rec in gear.items():

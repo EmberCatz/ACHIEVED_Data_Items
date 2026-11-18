@@ -30,6 +30,11 @@ item sets and every source (drops, vendors, quests, chests) stay Classic's, so P
 server, sources from Classic". Items the server didn't answer for keep Classic's values. In game, PRODIGY also reads
 the client's own values for any item it already has cached, so a later patch shows before a rebuild.
 
+Since 2026-11-18 the build also reads the **client's item tables with the server's hotfixes laid over them**
+(`tools/forever_client_items.json`, from the client's shipped Item and ItemSparse tables via wago.tools and its
+hotfix cache `DBCache.bin`; `devenv/prodigy_dbcache.py`). They agree with the server's answers above on all but 9
+values; where they differ, the tables win for quality, item level, required level and binding (they are newer).
+
 ## License
 
 GPL-3.0, like its source (see `LICENSE.md`). PRODIGY itself is MIT and a separate addon; this one only hands its data

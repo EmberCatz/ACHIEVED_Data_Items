@@ -428,6 +428,56 @@ def forever_overlay(gear: dict, snap: dict) -> tuple[dict, list]:
     return out, unob
 
 
+# 2026-11-18: the client's own item tables with the server's hotfixes laid over them (prodigy_dbcache.py --items,
+# data/forever_client_items.json). They agree with the probe's answers on 13,142 items except 9 values; where they
+# differ, the table is the newer one (the hotfix cache is written after the scan). They add names the probe didn't see
+# and the few weapons and armor pieces the probe never asked for (levels, no stats: those rows stay "Unconfirmed").
+CLIENT = HERE / "data" / "forever_client_items.json"
+ALL_CLASSES, ALL_RACES = sum(CLASS_BITS.values()), sum(RACE_BITS.values())
+
+
+def client_mask(value, every: int) -> str:
+    """A Blizzard class or race mask -> our field ("" = everyone)."""
+    if value is None or value == -1 or (value & every) == every:
+        return ""
+    return str(value & every)
+
+
+def client_overlay(gear: dict, client: dict, classic: set) -> tuple[dict, dict]:
+    """Gear records with the client tables' names and levels -> (gear, counts)."""
+    out = dict(gear)
+    counts = {"named": 0, "levels": 0, "added": 0}
+    for key, c in client["items"].items():
+        iid = int(key)
+        rec = out.get(iid)
+        if rec is None:
+            slot = c.get("inv") or 0
+            if c.get("class") not in (2, 4) or not slot or iid in classic or (c.get("req") or 0) > MAX_LEVEL:
+                continue
+            if NOT_GEAR.search(c.get("name") or "") or (c["class"] == 4 and c.get("sub") == 5) or (c.get("ilvl") or 0) <= 1:
+                continue  # creature weapons, cosmetic armor (armor subclass 5) and item level 1 cosmetics: not gear for stats
+            f = [str(c["class"]), str(c.get("sub") or 0), str(slot), str(c.get("quality") or 0), str(c.get("ilvl") or ""),
+                 str(c.get("req") or ""), client_mask(c.get("classes"), ALL_CLASSES),
+                 client_mask((c.get("races") or [None])[0], ALL_RACES), str(c.get("bind") or ""), str(c.get("set") or ""),
+                 "", "", "", "", "", (c.get("name") or "").replace("|", "/")]
+            counts["added"] += 1
+        else:
+            f = (rec.split("|") + [""] * 16)[:16]
+            if f[14] != "1":
+                continue  # Classic's record the server never confirmed: Classic's values stay
+            new = [str(c.get("quality") if c.get("quality") is not None else f[3]), str(c.get("ilvl") or f[4]),
+                   str(c.get("req") or ""), str(c.get("bind") or "")]
+            if [f[3], f[4], f[5], f[8]] != new:
+                f[3], f[4], f[5], f[8] = new
+                counts["levels"] += 1
+            if iid not in classic and not f[15] and c.get("name"):
+                f[15] = c["name"].replace("|", "/")
+                counts["named"] += 1
+        while f and f[-1] == "":
+            f.pop()
+        out[iid] = "|".join(f)
+    return out, counts
+
 
 def companion_candidates(data) -> str:
     """Items that may be companion pets: miscellaneous items (class 15) and devices (class 7 subclass 3) with a use
@@ -830,6 +880,14 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         import json
         snap = json.loads(forever.read_text(encoding="utf-8"))
         gear, extra = forever_overlay(gear, snap)
+        client_file = forever.with_name(CLIENT.name)
+        if client_file.exists():
+            client = json.loads(client_file.read_text(encoding="utf-8"))
+            classic_set = {num(r["entry"]) for r in rows_as_dicts(data["item_template"])}
+            gear, counts = client_overlay(gear, client, classic_set)
+            print(f"Client tables {client.get('build')} (hotfixes laid over): {counts}")
+            if client.get("quests"):  # Forever's quest ids, for /prodigy probe quests (classic ids: "quest")
+                classic["clientquest"] = pack_ids(client["quests"])
         # Classic gear the server never answered for has no name in the client either ("#12767" in Gear): Classic's
         names = {num(r["entry"]): str(r.get("name") or "") for r in rows_as_dicts(data["item_template"])}
         for iid, rec in gear.items():
@@ -899,6 +957,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if forever:
         (folder / "tools").mkdir(exist_ok=True)
         shutil.copy2(forever, folder / "tools" / forever.name)
+        if forever.with_name(CLIENT.name).exists():
+            shutil.copy2(forever.with_name(CLIENT.name), folder / "tools" / CLIENT.name)
     return {"folder": folder, "forever": snap_build, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
 
 

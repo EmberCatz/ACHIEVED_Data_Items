@@ -712,7 +712,61 @@ NOT_CREATURES = {8, 10, 11}
 ZONE_SPAWNS = 2  # spawns kept for a creature only the zone list needs (its zone is judged from them)
 
 
-def npc_places(data, wanted: set, more_names: dict | None = None) -> dict:
+def map_to_world(build: str):
+    """(uiMap, x %, y %) -> "map:x:y" in the server's world coordinates, from the client's UiMapAssignment (the zone's
+    rectangle on the world). Checked 2026-11-18 on 1,144 NPCs ForeverDB and classic-db both place: 3 yards apart
+    (median), 5.5 at the 90th percentile. nil for a map without an assignment (an instance)."""
+    import prodigy_dbcache as dbcache
+    try:
+        rows = dbcache.shipped("UiMapAssignment", build)
+    except Exception as e:  # offline, not cached
+        print(f"No UiMapAssignment for {build} ({e}): Forever's NPCs get no spawns", file=sys.stderr)
+        return lambda ui, x, y: None
+    by = {}
+    for r in rows.values():
+        if r["OrderIndex"] == "0" and r["WMOGroupID"] == "0":
+            by.setdefault(int(r["UiMapID"]), r)
+
+    def convert(ui, x, y):
+        a = by.get(ui)
+        if not a:
+            return None
+        f = lambda k: float(a[k])  # noqa: E731
+        u = (x / 100 - f("UiMin_0")) / (f("UiMax_0") - f("UiMin_0"))
+        v = (y / 100 - f("UiMin_1")) / (f("UiMax_1") - f("UiMin_1"))
+        wx = f("Region_3") - v * (f("Region_3") - f("Region_0"))  # map down = world x falling
+        wy = f("Region_4") - u * (f("Region_4") - f("Region_1"))  # map right = world y falling
+        return f"{int(a['MapID'])}:{round(wx)}:{round(wy)}"
+    return convert
+
+
+def forever_places(att: dict | None, fdb: dict | None, build: str) -> dict:
+    """{npc: (name, ["map:x:y"], side)} for the NPCs ForeverDB's players saw in Forever (vendors, trainers) and the
+    ones ATT places (vendors, quest givers); ForeverDB first (seen in the game)."""
+    convert = map_to_world(build)
+    out = {}
+    for npc, (name, _title, ui, x, y, side) in ((fdb or {}).get("vendors") or {}).items():
+        spot = convert(int(ui), float(x), float(y)) if ui and x is not None else None
+        out[int(npc)] = (str(name), [spot] if spot else [], side if side in ("A", "H") else "")
+    names = (att or {}).get("names") or {}
+    for npc, c in ((att or {}).get("npcs") or {}).items():
+        if int(npc) in out or not names.get(npc) or len(c) < 3 or not c[2]:
+            continue
+        spot = convert(int(c[2]), float(c[0]), float(c[1]))
+        out[int(npc)] = (names[npc][0], [spot] if spot else [], "")
+    # a quest's coordinate in ATT is where its giver stands (one giver only: else it can't be told whose)
+    for q in ((att or {}).get("quests") or {}).values():
+        givers, cs = q.get("giver") or [], q.get("coords") or []
+        if len(givers) != 1 or not cs or len(cs[0]) < 3 or not cs[0][2] or givers[0] in out:
+            continue
+        name = names.get(str(givers[0]))
+        spot = convert(int(cs[0][2]), float(cs[0][0]), float(cs[0][1]))
+        if name and spot:
+            out[givers[0]] = (name[0], [spot], "")
+    return out
+
+
+def npc_places(data, wanted: set, more_names: dict | None = None, more: dict | None = None) -> dict:
     """Name, up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them), side, creature type, rank
     and level range of the creatures PRODIGY shows on a map (recipe and reagent vendors, profession trainers, recipe
     quest givers, recipe droppers) and, with ZONE_SPAWNS spawns, of every other creature the This zone page lists:
@@ -750,6 +804,13 @@ def npc_places(data, wanted: set, more_names: dict | None = None) -> dict:
         return f"{num(r.get('CreatureType') or 0)}|{num(r.get('Rank') or 0)}|{level}"
 
     # (a creature without a spawn still gets its name: sellers and droppers spawned by scripts showed as "#id")
+    # Forever's own NPCs (forever_places: ForeverDB's seen-in-Forever spots, ATT's): a spawn where classic-db has none
+    for npc, (name, lst, side) in (more or {}).items():
+        if npc not in spawns and lst:
+            spawns[npc] = lst[:MAX_SPAWNS]
+        names.setdefault(npc, name.replace("|", "/"))
+        if side and npc not in sides:
+            sides[npc] = side
     ids = {npc for npc in wanted if npc in spawns or names.get(npc)} | set(spawns)
     return {npc: f"{names.get(npc, '')}|{';'.join(spawns.get(npc, []))}|{sides.get(npc, '')}|{extra(npc)}" for npc in ids}
 
@@ -901,8 +962,9 @@ def recipe_records(data) -> dict:
 
 
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None,
-          att_file: pathlib.Path | None = None) -> dict:
-    """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear."""
+          att_file: pathlib.Path | None = None, fdb_file: pathlib.Path | None = None) -> dict:
+    """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear.
+    fdb_file: data/fdb_forever.json (ForeverDB's addon data, GPL-3.0 + credit): where Forever's vendors stand."""
     data = read_dump(dump)
     # AllTheThings' Forever data (prodigy_att_read.py, MIT; with the Forever build only): vendors' goods and quest
     # rewards join the item sources, its vendors get their names (2026-11-18, PRODIGY/PLAN.md step 3)
@@ -910,6 +972,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if att_file:  # (the command line passes data/att_forever.json with the Forever build)
         import json
         att = json.loads(att_file.read_text(encoding="utf-8"))
+    fdb = None
+    if fdb_file:
+        import json
+        fdb = json.loads(fdb_file.read_text(encoding="utf-8"))
     gear, sources, classic, tame = gear_records(data), source_records(data, att), classic_ids(data), tame_records(data)
     snap_build = None
     if forever:
@@ -942,7 +1008,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     trainers = trainer_records(data)
     att_vendors = {int(n) for n in (att or {}).get("vendors", {})}
     att_names = {int(n): v[0] for n, v in (att or {}).get("names", {}).items() if int(n) in att_vendors}
-    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors, att_names)
+    more = forever_places(att, fdb, snap_build or "1.60.1.70959") if (att or fdb) else {}
+    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | set(more), att_names, more)
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -962,6 +1029,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
            "quest rewards of Forever's items; MIT, see ATT-LICENSE.txt)\n" if att else "")
+        + ("## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand "
+           f"(ForeverDB {fdb.get('version', '?')}; GPL-3.0 with an attribution term, see FDB-NOTICE.txt and FDB-LICENSE.txt)\n"
+           if fdb else "")
         + "\nData.lua\n", encoding="utf-8")
     q = loot.lua_string
     lines = ["-- Generated by tools/prodigy_build_items.py from CMaNGOS classic-db"
@@ -1007,6 +1077,11 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if att:  # MIT: the notice travels with the data
         shutil.copy2(att_file, folder / "tools" / att_file.name)
         shutil.copy2(HERE / "prodigy_att_read.py", folder / "tools" / "prodigy_att_read.py")
+    if fdb:  # GPL-3.0 7(b): ForeverDB's notices travel with the data
+        from prodigy_fdb_read import copy_fdb_notices
+        shutil.copy2(fdb_file, folder / "tools" / fdb_file.name)
+        shutil.copy2(HERE / "prodigy_fdb_read.py", folder / "tools" / "prodigy_fdb_read.py")
+        copy_fdb_notices(folder)
         lic = HERE / "out" / "att" / "repo" / "LICENSE"
         if lic.exists():
             shutil.copy2(lic, folder / "ATT-LICENSE.txt")
@@ -1026,7 +1101,9 @@ def main() -> None:
     if not args:
         sys.exit(__doc__)
     out = pathlib.Path(args[1]) if len(args) > 1 else HERE.parent
-    print(build(pathlib.Path(args[0]), out, commit, forever, ATT_FILE if forever and ATT_FILE.exists() else None))
+    fdb_file = HERE / "data" / "fdb_forever.json"
+    print(build(pathlib.Path(args[0]), out, commit, forever, ATT_FILE if forever and ATT_FILE.exists() else None,
+                fdb_file if forever and fdb_file.exists() else None))
 
 
 if __name__ == "__main__":

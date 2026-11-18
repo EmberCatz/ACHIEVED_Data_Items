@@ -48,6 +48,11 @@ For Forever's own items, the vendors that sell them and the quests that reward t
 `ATT-LICENSE.txt`), read from ATT's Forever source files by `tools/prodigy_att_read.py` (`tools/att_forever.json`),
 with its vendors' names. ATT's drops have no chances, so they are left out. ATT's code is not used.
 
+**Data from ForeverDB.net (https://foreverdb.net):** where Forever's vendors and trainers stand (the ones its players
+saw in Forever), from the data in ForeverDB's addon (GPL-3.0 with an attribution term, see `FDB-NOTICE.txt` and
+`FDB-LICENSE.txt`; `tools/prodigy_fdb_read.py`, `tools/fdb_forever.json`). Their map positions, and ATT's, are turned
+into world coordinates with the client's UiMapAssignment table. ForeverDB's code and its website's API are not used.
+
 ## Rebuilding
 
 The build scripts are included in `tools/` (`prodigy_build_items.py` explains the format; it uses the loot rules from

@@ -39,6 +39,14 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     profession's skill line id, req the skill it needs, source 0 = trainer else the recipe item, item
                     the item made (0 for an enchant, effect 53), name the spell's English name. What the game says
                     you know (IsPlayerSpell on the craft spell) backfills PRODIGY's recipe lists.
+                    Since 2026-11-18 (the Cooking page's design for every profession) also reagents | kind | slot |
+                    spec | focus | tools | level | quality: reagents as for cooking; kind = the profession's own type
+                    (recipe_kind: potion/elixir/flask..., plate/mail/axe..., weapon/bracer... for enchants); slot =
+                    the made item's InventoryType (gear); spec = the specialization spell it needs (the recipe item's
+                    requiredspell or the trainer row's ReqAbility: Armorsmith, Dragonscale, Gnomish ...); focus = the
+                    spell focus it is made at (RequiresSpellFocus: 1 Anvil, 3 Forge, 663 Alchemy Lab ...); tools =
+                    the tool items it needs (Totem1/2); level and quality = the made item's required level and
+                    quality. Cooking's records got focus and tools the same day.
 """
 import pathlib
 import re
@@ -514,6 +522,11 @@ def made_item(s):
     return next((num(s[f"EffectItemType{i}"]) for i in (1, 2, 3) if num(s.get(f"Effect{i}")) == CREATE), 0)
 
 
+def tool_list(s):
+    """The tool items a craft needs (Totem1/2: Blacksmith Hammer, Philosopher's Stone, a Runed Rod ...)."""
+    return ",".join(str(num(s.get(f"Totem{i}"))) for i in (1, 2) if num(s.get(f"Totem{i}") or 0) > 0)
+
+
 def reagent_list(s):
     return ",".join(f"{num(s[f'Reagent{i}'])}:{max(1, num(s.get(f'ReagentCount{i}')))}" for i in range(1, 9)
                     if num(s.get(f"Reagent{i}")) > 0)
@@ -557,7 +570,8 @@ def cooking_records(data) -> dict:
         name = (s.get("SpellName") or "").replace("|", "/")
         made = made_item(s)
         level = num(items[made]["RequiredLevel"]) if made in items else 0
-        out[c] = f"{made}|{skill}|{source}|{reagent_list(s)}|{name}|{level}|{food_bonus(made, items, spells)}"
+        out[c] = (f"{made}|{skill}|{source}|{reagent_list(s)}|{name}|{level}|{food_bonus(made, items, spells)}"
+                  f"|{num(s.get('RequiresSpellFocus') or 0) or ''}|{tool_list(s)}")
     return out
 
 
@@ -664,7 +678,7 @@ def npc_places(data, wanted: set) -> dict:
 DROPPERS = set()  # creatures that drop a recipe item (top drops), filled by source_records
 
 
-def wanted_npcs(data, trainers: dict, cooking: dict) -> set:
+def wanted_npcs(data, trainers: dict, cooking: dict, recipes: dict | None = None) -> set:
     recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
     # gear (2026-11-14, the Gear page's recommendations): its vendors and its quest givers get places too
     gear_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"])
@@ -673,6 +687,11 @@ def wanted_npcs(data, trainers: dict, cooking: dict) -> set:
     reagents = set()
     for rec in cooking.values():
         for part in rec.split("|")[3].split(","):
+            if part:
+                reagents.add(int(part.split(":")[0]))
+    for rec in (recipes or {}).values():  # (2026-11-18: every profession's reagents get their vendors' places)
+        f = rec.split("|")
+        for part in (f[5] if len(f) > 5 else "").split(","):
             if part:
                 reagents.add(int(part.split(":")[0]))
     want = set(DROPPERS)
@@ -690,14 +709,115 @@ def wanted_npcs(data, trainers: dict, cooking: dict) -> set:
     return want
 
 
+# The specialization spells (2026-11-18): Blacksmithing's Armorsmith, Weaponsmith and its three masters,
+# Leatherworking's Dragonscale, Elemental and Tribal, Engineering's Gnomish and Goblin.
+SPECS = {9788, 9787, 17039, 17040, 17041, 10656, 10658, 10660, 20219, 20222}
+WEAPON_KIND = {0: "axe", 1: "axe", 4: "mace", 5: "mace", 7: "sword", 8: "sword", 15: "dagger", 6: "polearm", 13: "fist",
+               3: "gun", 2: "bow", 18: "crossbow", 19: "wand", 10: "staff", 14: "misc"}
+ENCHANT_TARGETS = (("2H Weapon", "2hweapon"), ("Weapon", "weapon"), ("Bracer", "bracer"), ("Chest", "chest"),
+                   ("Cloak", "cloak"), ("Gloves", "gloves"), ("Boots", "boots"), ("Shield", "shield"))
+
+
+def recipe_kind(line: int, name: str, item) -> str:
+    """The profession's own type of a recipe (the Type/Target filter of its page; the taxonomy of 2026-11-18, from the
+    professions' recipe lists and guides). item: the made item's item_template row, None for an enchant."""
+    cls, sub_, slot = (num(item["class"]), num(item["subclass"]), num(item["InventoryType"])) if item else (-1, -1, 0)
+    low = name.lower()
+    if line == 333:  # enchanting: the slot it enchants, or an item (rods, wands, oils)
+        if item is None:
+            for word, key in ENCHANT_TARGETS:
+                if low.startswith("enchant " + word.lower()):
+                    return key
+            return "other"
+        return "item"
+    if line == 171:  # alchemy
+        if low.startswith("transmute"):
+            return "transmute"
+        for word in ("flask", "elixir", "potion"):
+            if word in low:
+                return word
+        if " oil" in low or low.startswith("oil "):
+            return "oil"
+        return "other"
+    if line == 129:  # first aid
+        if "bandage" in low:
+            return "bandage"
+        return "antivenom" if "venom" in low else "other"
+    if line == 186:
+        return "bar"
+    if cls == 4:  # armour
+        if line == 202:
+            return "goggles" if slot == 1 else ("device" if slot == 12 else "armor")
+        if slot == 16 and line in (165, 197):
+            return "cloak"
+        if sub_ == 6:
+            return "shield"
+        if line == 197:
+            return "cloth" if sub_ == 1 else ("shirt" if sub_ == 0 else "armor")
+        if slot == 12:
+            return "other"
+        return {1: "cloth", 2: "leather", 3: "mail", 4: "plate"}.get(sub_, "armor")
+    if cls == 2:  # weapons
+        return WEAPON_KIND.get(sub_, "weapon")
+    if cls in (1, 11):
+        return "bag"
+    if cls == 6:
+        return "ammo"
+    if line == 202:
+        if cls == 7:
+            return {1: "part", 2: "explosive", 3: "device"}.get(sub_, "other")
+        if cls == 0:
+            return "firework" if ("firework" in low or "flare" in low or "rocket cluster" in low) else "device"
+        return "other"
+    if line == 164 and ("sharpening" in low or "weightstone" in low or "grinding" in low):
+        return "stone"
+    if line == 165 and cls == 0:
+        return "kit"
+    if cls == 7:
+        return "material"
+    return "other"
+
+
+def recipe_specs(data, spells) -> dict:
+    """{craft spell: specialization spell} from the trainer rows' ReqAbility (a row's spell may be the teaching spell:
+    its craft spell is mapped too)."""
+    out = {}
+    for r in list(rows_as_dicts(data["npc_trainer"])) + list(rows_as_dicts(data["npc_trainer_template"])):
+        for i in (1, 2, 3):
+            raw = r.get(f"ReqAbility{i}")
+            spec = num(raw) if raw not in (None, "", "NULL") else 0
+            if spec in SPECS:
+                sid = num(r["spell"])
+                out[sid] = spec
+                s = spells.get(sid)
+                for j in (1, 2, 3):
+                    if s and num(s.get(f"Effect{j}")) == LEARN and num(s.get(f"EffectTriggerSpell{j}") or 0):
+                        out[num(s[f"EffectTriggerSpell{j}"])] = spec
+    return out
+
+
 def recipe_records(data) -> dict:
     """Every other profession's recipes by craft spell: the profession's skill line, the skill needed, the source (0 =
-    trainer, else the recipe item), the item made (0 for an enchant) and the spell's English name."""
+    trainer, else the recipe item), the item made (0 for an enchant), the spell's English name; then reagents, kind,
+    slot, spec, focus, tools, level and quality (see the docstring at the top)."""
     found, spells = craft_spells(data, PROFESSIONS, {CREATE, ENCHANT}, OTHER_STARTERS)
+    items = {num(r["entry"]): r for r in rows_as_dicts(data["item_template"])}
+    trainer_spec = recipe_specs(data, spells)
     out = {}
     for c, (line, skill, source) in found.items():
-        name = (spells[c].get("SpellName") or "").replace("|", "/")
-        out[c] = f"{line}|{skill}|{source}|{made_item(spells[c])}|{name}"
+        s = spells[c]
+        name = (s.get("SpellName") or "").replace("|", "/")
+        made = made_item(s)
+        item = items.get(made) if made else None
+        spec = num(items[source].get("requiredspell") or 0) if source in items else 0
+        if spec not in SPECS:
+            spec = trainer_spec.get(c, 0)
+        slot = num(item["InventoryType"]) if item and num(item["class"]) in (2, 4) else 0
+        level = num(item["RequiredLevel"]) if item else 0
+        quality = num(item["Quality"]) if item else ""
+        out[c] = "|".join(str(v) for v in (
+            line, skill, source, made, name, reagent_list(s), recipe_kind(line, name, item), slot or "", spec or "",
+            num(s.get("RequiresSpellFocus") or 0) or "", tool_list(s), level or "", quality))
     return out
 
 
@@ -722,7 +842,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         snap_build = snap.get("build", "?")
     cooking, recipes = cooking_records(data), recipe_records(data)
     trainers = trainer_records(data)
-    places = npc_places(data, wanted_npcs(data, trainers, cooking))
+    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes))
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -759,10 +879,11 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
               '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("cooking", {', "\tformat = 1,",
-              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s" },', "\trecords = {"]
+              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("recipe", {', "\tformat = 1,",
-              '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s" },', "\trecords = {"]
+              '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
+              '"focus:n", "tools:s", "level:n", "quality:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s" },',
               "\trecords = {"]

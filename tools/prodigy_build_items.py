@@ -213,8 +213,10 @@ def vendor_pairs(data):
 
 
 def source_records(data, att: dict | None = None) -> dict:
-    refs = loot.resolve(loot.numeric_rows(data["reference_loot_template"]))
-    creature_loot = loot.resolve(r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0)
+    gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: prodigy_build_loot.plausible)
+    refs = loot.resolve(loot.plausible(loot.numeric_rows(data["reference_loot_template"]), gear)[0])
+    creature_loot = loot.resolve(loot.plausible((r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0),
+                                                gear)[0])
     object_loot = loot.resolve(loot.numeric_rows(data["gameobject_loot_template"]))
     item_loot = loot.resolve(loot.numeric_rows(data["item_loot_template"]))
     pick_loot = loot.resolve(loot.numeric_rows(data["pickpocketing_loot_template"]))

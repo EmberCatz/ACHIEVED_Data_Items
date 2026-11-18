@@ -212,7 +212,7 @@ def vendor_pairs(data):
                 yield num(r["Entry"]), item
 
 
-def source_records(data) -> dict:
+def source_records(data, att: dict | None = None) -> dict:
     refs = loot.resolve(loot.numeric_rows(data["reference_loot_template"]))
     creature_loot = loot.resolve(r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0)
     object_loot = loot.resolve(loot.numeric_rows(data["gameobject_loot_template"]))
@@ -269,6 +269,14 @@ def source_records(data) -> dict:
             item = num(r[col])
             if item:
                 entry(item)["quests"].add(num(r["entry"]))
+    # AllTheThings' Forever data: what its vendors sell and what its quests reward (no drop chances: its drops stay
+    # out, a chance-less drop would read as 0 %)
+    for npc, items in (att or {}).get("vendors", {}).items():
+        for item in items:
+            entry(int(item))["vendors"].add(int(npc))
+    for quest, items in (att or {}).get("rewards", {}).items():
+        for item in items:
+            entry(int(item))["quests"].add(int(quest))
     for r in rows_as_dicts(data["item_template"]):
         if num(r["startquest"]):
             entry(num(r["entry"]))["starts"] = num(r["startquest"])
@@ -370,6 +378,7 @@ CLASS_BITS = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16,
               "Warlock": 256, "Druid": 1024}
 RACE_BITS = {"Human": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16, "Tauren": 32, "Gnome": 64, "Troll": 128}
 SNAPSHOT = HERE / "data" / "forever_items.json"
+ATT_FILE = HERE / "data" / "att_forever.json"  # prodigy_att_read.py: AllTheThings' Forever data (MIT)
 
 
 def client_codes(st: dict) -> tuple[dict, list]:
@@ -701,13 +710,15 @@ NOT_CREATURES = {8, 10, 11}
 ZONE_SPAWNS = 2  # spawns kept for a creature only the zone list needs (its zone is judged from them)
 
 
-def npc_places(data, wanted: set) -> dict:
+def npc_places(data, wanted: set, more_names: dict | None = None) -> dict:
     """Name, up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them), side, creature type, rank
     and level range of the creatures PRODIGY shows on a map (recipe and reagent vendors, profession trainers, recipe
     quest givers, recipe droppers) and, with ZONE_SPAWNS spawns, of every other creature the This zone page lists:
     real (NOT_REAL), not a critter, trigger or totem, and on no side (a side = a faction's townsfolk)."""
     templates = {num(r["Entry"]): r for r in rows_as_dicts(data["creature_template"])}
     names = {e: (r.get("Name") or "").replace("|", "/") for e, r in templates.items()}
+    for npc, name in (more_names or {}).items():  # (Forever's own vendors: AllTheThings' names)
+        names.setdefault(npc, name.replace("|", "/"))
     sides = creature_sides(data) if "quest_template" in data else {}
 
     def listed(npc):
@@ -887,10 +898,17 @@ def recipe_records(data) -> dict:
     return out
 
 
-def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None) -> dict:
+def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None,
+          att_file: pathlib.Path | None = None) -> dict:
     """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear."""
     data = read_dump(dump)
-    gear, sources, classic, tame = gear_records(data), source_records(data), classic_ids(data), tame_records(data)
+    # AllTheThings' Forever data (prodigy_att_read.py, MIT; with the Forever build only): vendors' goods and quest
+    # rewards join the item sources, its vendors get their names (2026-11-18, PRODIGY/PLAN.md step 3)
+    att = None
+    if att_file:  # (the command line passes data/att_forever.json with the Forever build)
+        import json
+        att = json.loads(att_file.read_text(encoding="utf-8"))
+    gear, sources, classic, tame = gear_records(data), source_records(data, att), classic_ids(data), tame_records(data)
     snap_build = None
     if forever:
         import json
@@ -920,7 +938,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         snap_build = snap.get("build", "?")
     cooking, recipes = cooking_records(data), recipe_records(data)
     trainers = trainer_records(data)
-    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes))
+    att_vendors = {int(n) for n in (att or {}).get("vendors", {})}
+    att_names = {int(n): v[0] for n, v in (att or {}).get("names", {}).items() if int(n) in att_vendors}
+    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors, att_names)
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -931,13 +951,16 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            if not snap_build else
            f"## Notes: Gear database (CMaNGOS classic-db, with Forever's server values from client {snap_build} laid over it), item sources (drops, vendors, quests, chests) and tameable beasts (Classic values).\n")
         + "## X-PRODIGY-Forever: " + (snap_build or "") + "\n"
-        "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n"
-        "## LoadOnDemand: 1\n"
+        + ("## Author: EmberCatz (data: CMaNGOS classic-db contributors, AllTheThings contributors)\n" if att else
+           "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
+        + "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
         "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer\n"
         "## X-License: GPL-3.0\n"
-        f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n\n"
-        "Data.lua\n", encoding="utf-8")
+        f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
+        + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
+           "quest rewards of Forever's items; MIT, see ATT-LICENSE.txt)\n" if att else "")
+        + "\nData.lua\n", encoding="utf-8")
     q = loot.lua_string
     lines = ["-- Generated by tools/prodigy_build_items.py from CMaNGOS classic-db"
              + (f" and Forever's server values (client {snap_build}, data/forever_items.json)" if snap_build else ""),
@@ -979,6 +1002,12 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         shutil.copy2(forever, folder / "tools" / forever.name)
         if forever.with_name(CLIENT.name).exists():
             shutil.copy2(forever.with_name(CLIENT.name), folder / "tools" / CLIENT.name)
+    if att:  # MIT: the notice travels with the data
+        shutil.copy2(att_file, folder / "tools" / att_file.name)
+        shutil.copy2(HERE / "prodigy_att_read.py", folder / "tools" / "prodigy_att_read.py")
+        lic = HERE / "out" / "att" / "repo" / "LICENSE"
+        if lic.exists():
+            shutil.copy2(lic, folder / "ATT-LICENSE.txt")
     return {"folder": folder, "forever": snap_build, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
 
 
@@ -995,7 +1024,7 @@ def main() -> None:
     if not args:
         sys.exit(__doc__)
     out = pathlib.Path(args[1]) if len(args) > 1 else HERE.parent
-    print(build(pathlib.Path(args[0]), out, commit, forever))
+    print(build(pathlib.Path(args[0]), out, commit, forever, ATT_FILE if forever and ATT_FILE.exists() else None))
 
 
 if __name__ == "__main__":

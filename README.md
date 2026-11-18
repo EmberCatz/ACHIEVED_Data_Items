@@ -43,6 +43,11 @@ game yet", and a later rebuild takes them off when the server starts answering f
 GPL-3.0, like its source (see `LICENSE.md`). PRODIGY itself is MIT and a separate addon; this one only hands its data
 to PRODIGY through `PRODIGY:AddData`. World of Warcraft content belongs to Blizzard; see classic-db's `COPYRIGHT.md`.
 
+For Forever's own items, the vendors that sell them and the quests that reward them also come from **AllTheThings**
+(https://github.com/ATTWoWAddon/AllTheThings, MIT, Copyright (c) 2026 AllTheThings WoW Addon; its licence is
+`ATT-LICENSE.txt`), read from ATT's Forever source files by `tools/prodigy_att_read.py` (`tools/att_forever.json`),
+with its vendors' names. ATT's drops have no chances, so they are left out. ATT's code is not used.
+
 ## Rebuilding
 
 The build scripts are included in `tools/` (`prodigy_build_items.py` explains the format; it uses the loot rules from

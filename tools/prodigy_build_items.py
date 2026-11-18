@@ -212,7 +212,7 @@ def vendor_pairs(data):
                 yield num(r["Entry"]), item
 
 
-def source_records(data, att: dict | None = None) -> dict:
+def source_records(data, att: dict | None = None, fdb: dict | None = None) -> dict:
     gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: prodigy_build_loot.plausible)
     refs = loot.resolve(loot.plausible(loot.numeric_rows(data["reference_loot_template"]), gear)[0])
     creature_loot = loot.resolve(loot.plausible((r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0),
@@ -230,7 +230,8 @@ def source_records(data, att: dict | None = None) -> dict:
 
     def entry(item):
         return src.setdefault(item, {"drops": {}, "objects": {}, "vendors": set(), "quests": set(), "containers": set(),
-                                     "pickpocket": set(), "world": False, "starts": 0})
+                                     "pickpocket": set(), "world": False, "starts": 0,
+                                     "dropsBy": set()})
 
     folded = {}
     for lid, t in creature_loot.items():
@@ -279,6 +280,14 @@ def source_records(data, att: dict | None = None) -> dict:
     for quest, items in (att or {}).get("rewards", {}).items():
         for item in items:
             entry(int(item))["quests"].add(int(quest))
+    # drops without a chance (PLAN.md item 6): ATT's creatures' items, ForeverDB's bosses' items its players saw drop
+    # but didn't count; only where no chance is known for that creature
+    for table in ((att or {}).get("drops") or {}, (fdb or {}).get("seenBy") or {}):
+        for npc, items in table.items():
+            for item in items:
+                e = entry(int(item))
+                if int(npc) not in e["drops"]:
+                    e["dropsBy"].add(int(npc))
     for r in rows_as_dicts(data["item_template"]):
         if num(r["startquest"]):
             entry(num(r["entry"]))["starts"] = num(r["startquest"])
@@ -304,7 +313,7 @@ def source_records(data, att: dict | None = None) -> dict:
         fields = [top(e["drops"]), str(len(e["drops"])) if len(e["drops"]) > TOP_N else "", "1" if e["world"] else "",
                   ids(e["vendors"]), ids(e["quests"]), top(e["objects"]),
                   str(len(e["objects"])) if len(e["objects"]) > TOP_N else "", ids(e["containers"]),
-                  ids(e["pickpocket"]), str(e["starts"]) if e["starts"] else ""]
+                  ids(e["pickpocket"]), str(e["starts"]) if e["starts"] else "", ids(e["dropsBy"])]
         while fields and fields[-1] == "":
             fields.pop()
         if fields:
@@ -976,7 +985,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if fdb_file:
         import json
         fdb = json.loads(fdb_file.read_text(encoding="utf-8"))
-    gear, sources, classic, tame = gear_records(data), source_records(data, att), classic_ids(data), tame_records(data)
+    gear, sources, classic, tame = gear_records(data), source_records(data, att, fdb), classic_ids(data), tame_records(data)
     snap_build = None
     if forever:
         import json
@@ -1043,7 +1052,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("itemsrc", {', "\tformat = 1,",
               '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '
-              '"containers:s", "pickpocket:s", "starts:n" },', "\trecords = {"]
+              '"containers:s", "pickpocket:s", "starts:n", "dropsBy:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(sources.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
               "\tindexes = { ids = {"]

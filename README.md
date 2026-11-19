@@ -1,18 +1,18 @@
-# PRODIGY_Data_Items
+# ACHIEVED_Data_Items
 
-Item data for [PRODIGY](../PRODIGY): a gear database (slot, quality, item level, required level, classes, armor, weapon
+Item data for [ACHIEVED](../ACHIEVED): a gear database (slot, quality, item level, required level, classes, armor, weapon
 damage, stats) and where each item comes from (creature drops with chances, vendors, quest rewards, chests and nodes,
 containers, pickpocketing, and the quest an item starts). It also lists every beast a hunter can tame (family, levels,
-rank) for PRODIGY's Hunter pets page, every creature, item and quest id Classic has (so PRODIGY can mark what's new in
-Forever), the items that may be companion pets (PRODIGY asks the game which are), and every Classic cooking recipe
-(the food it makes, its reagents and skill, trainer or recipe item) for PRODIGY's Cookbook, plus the recipes of the other
+rank) for ACHIEVED's Hunter pets page, every creature, item and quest id Classic has (so ACHIEVED can mark what's new in
+Forever), the items that may be companion pets (ACHIEVED asks the game which are), and every Classic cooking recipe
+(the food it makes, its reagents and skill, trainer or recipe item) for ACHIEVED's Cookbook, plus the recipes of the other
 professions (alchemy, blacksmithing, enchanting, engineering, leatherworking, tailoring, first aid, smelting: craft
-spell, skill, trainer or recipe item, item made), which PRODIGY checks against the spells your character knows; and where
+spell, skill, trainer or recipe item, item made), which ACHIEVED checks against the spells your character knows; and where
 creatures live (up to three spawns, side, creature type, rank, levels: every real creature with a spawn since
-2026-11-15, for PRODIGY's This zone page), and since 2026-11-19 each creature drop's own zones (`itemsrc` field
+2026-11-15, for ACHIEVED's This zone page), and since 2026-11-19 each creature drop's own zones (`itemsrc` field
 `zones`: the client's zone maps its creatures live in when there are at most 3, else the zones holding at least 30 %
 of them; world drops get none). It is an optional,
-load-on-demand data addon: nothing loads until PRODIGY needs it, and never in combat.
+load-on-demand data addon: nothing loads until ACHIEVED needs it, and never in combat.
 
 ## Where the data comes from
 
@@ -23,50 +23,50 @@ recipes every cook starts with (Charred Wolf Meat, Roasted Boar Meat) are named 
 the skill in the client's own data, not the dump; so do six leatherworking starters (a profession window on Forever confirmed them).
 
 Gear values from **Forever's server** (since 2026-11-15): Forever's client holds many items as only an id, an icon
-and a slot; their levels, stats and effects come from the server when the game asks. PRODIGY's
-`/prodigy probe items stats` asked for every weapon and armor piece the client knows (client 1.60.1.70938, again on 1.60.1.70959 on 2026-11-18); the
+and a slot; their levels, stats and effects come from the server when the game asks. ACHIEVED's
+`/achieved probe items stats` asked for every weapon and armor piece the client knows (client 1.60.1.70938, again on 1.60.1.70959 on 2026-11-18); the
 answers are in `tools/forever_items.json`, and the build lays them over Classic's values: quality, item level,
 required level, binding, armor, weapon damage and speed, stats and equip effects for 9,710 Classic items (2,462 of
 them read differently than in Classic), plus 3,432 items new in Forever (without sources). Class and race limits,
-item sets and every source (drops, vendors, quests, chests) stay Classic's, so PRODIGY says "Stats from Forever's
-server, sources from Classic". Items the server didn't answer for keep Classic's values. In game, PRODIGY also reads
+item sets and every source (drops, vendors, quests, chests) stay Classic's, so ACHIEVED says "Stats from Forever's
+server, sources from Classic". Items the server didn't answer for keep Classic's values. In game, ACHIEVED also reads
 the client's own values for any item it already has cached, so a later patch shows before a rebuild.
 
 Since 2026-11-18 the build also reads the **client's item tables with the server's hotfixes laid over them**
 (`tools/forever_client_items.json`, from the client's shipped Item and ItemSparse tables via wago.tools and its
-hotfix cache `DBCache.bin`; `devenv/prodigy_dbcache.py`). They agree with the server's answers above on all but 9
+hotfix cache `DBCache.bin`; `devenv/achieved_dbcache.py`). They agree with the server's answers above on all but 9
 values; where they differ, the tables win for quality, item level, required level and binding (they are newer).
 The same cache says which items the server has **no row** for: 989 Classic items (Tier 2, Zul'Gurub, Ahn'Qiraj and
-Naxxramas pieces, some recipes) on 2026-11-18. They ship as the `notserved` set; PRODIGY lists them as "Not in the
+Naxxramas pieces, some recipes) on 2026-11-18. They ship as the `notserved` set; ACHIEVED lists them as "Not in the
 game yet", and a later rebuild takes them off when the server starts answering for them.
 
 ## License
 
-GPL-3.0, like its source (see `LICENSE.md`). PRODIGY itself is MIT and a separate addon; this one only hands its data
-to PRODIGY through `PRODIGY:AddData`. World of Warcraft content belongs to Blizzard; see classic-db's `COPYRIGHT.md`.
+GPL-3.0, like its source (see `LICENSE.md`). ACHIEVED itself is MIT and a separate addon; this one only hands its data
+to ACHIEVED through `ACHIEVED:AddData`. World of Warcraft content belongs to Blizzard; see classic-db's `COPYRIGHT.md`.
 
 For Forever's own items, the vendors that sell them and the quests that reward them also come from **AllTheThings**
 (https://github.com/ATTWoWAddon/AllTheThings, MIT, Copyright (c) 2026 AllTheThings WoW Addon; its licence is
-`ATT-LICENSE.txt`), read from ATT's Forever source files by `tools/prodigy_att_read.py` (`tools/att_forever.json`),
+`ATT-LICENSE.txt`), read from ATT's Forever source files by `tools/achieved_att_read.py` (`tools/att_forever.json`),
 with its vendors' names. ATT's drops have no chances, so they are left out. ATT's code is not used.
 
 **Data from ForeverDB.net (https://foreverdb.net):** where Forever's vendors and trainers stand (the ones its players
 saw in Forever), and Forever's profession table (its recipes, the skill they need, reagents, where they're learned,
-the skill-up points, crafting stations; laid over classic-db's recipes by `prodigy_build_items.fdb_recipes`), and
-items' vendors, reputation rewards and the drops it names (`prodigy_build_items.fdb_item_sources`), Forever's camp
+the skill-up points, crafting stations; laid over classic-db's recipes by `achieved_build_items.fdb_recipes`), and
+items' vendors, reputation rewards and the drops it names (`achieved_build_items.fdb_item_sources`), Forever's camp
 crafts of every profession (`camp`: rank, reagents, tier, effect; `fdb_camp`) and Merchant's Favor (`favor`: the
 Commerce Authority's shops, what each sells and for how much, the standing a good needs; `favorcrate`: the Waylaid
 Crates, the Favor each earns and the goods that fill it; `fdb_favor`), from the data in ForeverDB's addon (GPL-3.0 with an attribution term, see `FDB-NOTICE.txt` and
-`FDB-LICENSE.txt`; `tools/prodigy_fdb_read.py`, `tools/fdb_forever.json`). Their map positions, and ATT's, are turned
+`FDB-LICENSE.txt`; `tools/achieved_fdb_read.py`, `tools/fdb_forever.json`). Their map positions, and ATT's, are turned
 into world coordinates with the client's UiMapAssignment table. ForeverDB's code and its website's API are not used.
 
 ## Rebuilding
 
-The build scripts are included in `tools/` (`prodigy_build_items.py` explains the format; it uses the loot rules from
-`prodigy_build_loot.py` and the ID packing from `prodigy_build_data.py`).
+The build scripts are included in `tools/` (`achieved_build_items.py` explains the format; it uses the loot rules from
+`achieved_build_loot.py` and the ID packing from `achieved_build_data.py`).
 
 ```
-python -I tools/prodigy_build_items.py ClassicDB_1_12_1_z2815.sql.gz <folder above this one> --commit <classic-db commit>
+python -I tools/achieved_build_items.py ClassicDB_1_12_1_z2815.sql.gz <folder above this one> --commit <classic-db commit>
 ```
 
 Then copy classic-db's `LICENSE.md` next to the output.

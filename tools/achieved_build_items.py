@@ -1,13 +1,13 @@
-"""Build PRODIGY_Data_Items from CMaNGOS classic-db (GPL-3.0): a gear database and where every item comes from.
+"""Build ACHIEVED_Data_Items from CMaNGOS classic-db (GPL-3.0): a gear database and where every item comes from.
 
-    .venv\\Scripts\\python -I prodigy_build_items.py <ClassicDB_*.sql.gz> [out_dir] [--commit <classic-db commit>] [--classic-only]
+    .venv\\Scripts\\python -I achieved_build_items.py <ClassicDB_*.sql.gz> [out_dir] [--commit <classic-db commit>] [--classic-only]
 
 Gear records get Forever's server values from data/forever_items.json when it's there (see forever_overlay; written by
-prodigy_items_compare.py --snapshot after `/prodigy probe items stats` in game); --classic-only leaves them out.
+achieved_items_compare.py --snapshot after `/achieved probe items stats` in game); --classic-only leaves them out.
 
 Source: https://github.com/cmangos/classic-db (Full_DB/ClassicDB_1_12_1_*.sql.gz). The output addon is GPL-3.0 like its
-source and ships this script and prodigy_build_loot.py (tools/; the loot rules live there) and classic-db's LICENSE.md.
-Its values are Classic's; Forever may differ, and PRODIGY labels them "Classic data". Separate from PRODIGY_Data_Loot
+source and ships this script and achieved_build_loot.py (tools/; the loot rules live there) and classic-db's LICENSE.md.
+Its values are Classic's; Forever may differ, and ACHIEVED labels them "Classic data". Separate from ACHIEVED_Data_Loot
 so item tooltips and the Gear page don't load the full loot tables.
 
 Output (two data domains in one Data.lua, format 1, fields joined by "|", empty field = nil):
@@ -20,12 +20,12 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
   itemsrc[itemID] = drops | dropN | world | vendors | quests | objects | objectN | containers | pickpocket | starts
                     | dropsBy | rep | zones
                     drops/objects: the TOP_N best sources as "gap=chance" (ids ascending, base 36, chance in thousandths
-                    of a percent like PRODIGY_Data_Loot); dropN/objectN: how many there are in all. world: 1 when the
+                    of a percent like ACHIEVED_Data_Loot); dropN/objectN: how many there are in all. world: 1 when the
                     item is in a shared loot list used by more than SHARED creature tables (a world drop).
                     vendors/quests/containers/pickpocket: IdSet bodies (no "1:" prefix) of npcs, quests (rewards, incl.
                     choices), container items and creatures you can pick it from. starts: the quest the item starts.
   classic         no records; indexes.ids = { creature = IdSet, item = IdSet, quest = IdSet }: every id Classic has, so
-                  PRODIGY can mark what's new in Forever (an id missing from these sets). Also companion = IdSet:
+                  ACHIEVED can mark what's new in Forever (an id missing from these sets). Also companion = IdSet:
                   items that may be companion pets (see companion_candidates); the game says which are; and
                   unobtainable = IdSet: gear no player can have (see unobtainable_gear).
   tame[npcID]     = family | minLevel | maxLevel | rank | name: beasts a hunter can tame (CreatureTypeFlags 1).
@@ -39,7 +39,7 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     enchanting, engineering, leatherworking, tailoring, first aid, smelting) the same way: skill = the
                     profession's skill line id, req the skill it needs, source 0 = trainer else the recipe item, item
                     the item made (0 for an enchant, effect 53), name the spell's English name. What the game says
-                    you know (IsPlayerSpell on the craft spell) backfills PRODIGY's recipe lists.
+                    you know (IsPlayerSpell on the craft spell) backfills ACHIEVED's recipe lists.
                     Since 2026-11-18 (the Cooking page's design for every profession) also reagents | kind | slot |
                     spec | focus | tools | level | quality: reagents as for cooking; kind = the profession's own type
                     (recipe_kind: potion/elixir/flask..., plate/mail/axe..., weapon/bracer... for enchants); slot =
@@ -56,8 +56,8 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import prodigy_build_loot as loot  # noqa: E402
-from prodigy_build_data import pack_ids  # noqa: E402
+import achieved_build_loot as loot  # noqa: E402
+from achieved_build_data import pack_ids  # noqa: E402
 
 TABLES = ("creature_template", "creature_loot_template", "reference_loot_template", "item_template", "npc_vendor",
           "npc_vendor_template",
@@ -67,7 +67,7 @@ TABLES = ("creature_template", "creature_loot_template", "reference_loot_templat
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 # A drop's own zones (2026-11-19, the user's ask: Current Zone and zone mode listed every drop of a zone's creatures,
-# world drops and trade goods that drop everywhere included; devenv/prodigy_zone_drops_audit.py measured it against
+# world drops and trade goods that drop everywhere included; devenv/achieved_zone_drops_audit.py measured it against
 # AllTheThings' curated ZONE_DROPS): the zones its creatures live in when there are at most ZONE_MAX, else only the
 # zones holding at least ZONE_SHARE of them. 8,757 zone drops -> 2,072, ATT's recall 67 % -> 63 % (build 1.60.1.70959).
 ZONE_MAX, ZONE_SHARE = 3, 0.3
@@ -172,7 +172,7 @@ def gear_records(data) -> dict:
 # ------------------------------------------------------------------------------------------- sources
 def fold(table: dict, refs: dict, ref_users: dict, p0: float = 1.0, depth: int = 1, out=None, world=None):
     """One resolved loot table -> ({item: chance 0..1}, {items in shared lists}). Private references are folded in
-    like PRODIGY's Loot.lua does; shared ones (world-drop lists) only mark their items as world drops."""
+    like ACHIEVED's Loot.lua does; shared ones (world-drop lists) only mark their items as world drops."""
     out = {} if out is None else out
     world = set() if world is None else world
     for bucket in ("drops", "quest"):
@@ -221,7 +221,7 @@ def vendor_pairs(data):
 
 def faction_ids(build: str) -> dict:
     """{faction name: id} from the client's Faction table (ForeverDB names its reputation rewards' factions); {} offline"""
-    import prodigy_dbcache as dbcache
+    import achieved_dbcache as dbcache
     try:
         table = dbcache.shipped("Faction", build)
     except Exception as e:
@@ -244,7 +244,7 @@ FDB_SOURCE_COUNTS = fdb_counts()  # what ForeverDB's item facts added on the las
 def zone_rects(build: str) -> list:
     """[(map, x0, x1, y0, y1, uiMap)] of the client's zone-type UiMaps (UiMap.Type 3) in world coordinates, smallest
     first (a spawn goes to the smallest zone around it). [] without the tables (offline, not cached)."""
-    import prodigy_dbcache as dbcache
+    import achieved_dbcache as dbcache
     try:
         kinds = {k: num(r["Type"]) for k, r in dbcache.shipped("UiMap", build).items()}
         rows = dbcache.shipped("UiMapAssignment", build)
@@ -292,7 +292,7 @@ def drop_zones(creatures, zones_of: dict) -> set:
 
 def source_records(data, att: dict | None = None, fdb: dict | None = None, factions: dict | None = None,
                    client: dict | None = None) -> dict:
-    gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: prodigy_build_loot.plausible)
+    gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: achieved_build_loot.plausible)
     refs = loot.resolve(loot.plausible(loot.numeric_rows(data["reference_loot_template"]), gear)[0])
     creature_loot = loot.resolve(loot.plausible((r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0),
                                                 gear)[0])
@@ -405,7 +405,7 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
 
 
 def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: dict | None = None) -> None:
-    """ForeverDB's item facts (PLAN.md F1, 2026-11-19; prodigy_fdb_read: "sold", "itemFacts"), into src in place:
+    """ForeverDB's item facts (PLAN.md F1, 2026-11-19; achieved_fdb_read: "sold", "itemFacts"), into src in place:
     - its vendors (NPCs.lua: Forever's vendors too) join the item's vendors;
     - reputation rewards: e["rep"][faction id] = the rank (4 Neutral .. 8 Exalted), the faction by the client's name;
     - a drop it names (its likeliest source, by name) where we list no drop at all: the name matched to a creature
@@ -527,8 +527,8 @@ def unobtainable_ids(data) -> list:
 
 # ------------------------------------------------------------------------------------------- Forever's server values
 # 2026-11-15: many items are only an id, icon and slot in Forever's client; levels, stats and effects come from the
-# server once something asks (wowforever.wclbox.com/en/yincang). `/prodigy probe items stats` asked for every Classic
-# weapon and armor piece and the named new ones; `prodigy_items_compare.py --snapshot` keeps the answers in
+# server once something asks (wowforever.wclbox.com/en/yincang). `/achieved probe items stats` asked for every Classic
+# weapon and armor piece and the named new ones; `achieved_items_compare.py --snapshot` keeps the answers in
 # data/forever_items.json. 2,462 of 9,710 Classic items read differently there (client 1.60.1.70959). forever_overlay lays those values over
 # Classic's records and adds the new items, so Gear shows what the game shows.
 #
@@ -536,7 +536,7 @@ def unobtainable_ids(data) -> list:
 # for Classic's percentages at a fixed rate (crit 14 per 1 %, hit 10, dodge 12, parry 15, block 5) and the client
 # doesn't tell spell crit or hit from melee; SPELL_POWER is "damage and healing by up to X" (200 and 201 both X);
 # ATTACK_POWER is melee and ranged (202 and 203 both X, as Classic writes it with two auras). Resistances come twice
-# (RESISTANCE2 and FIRE_RESISTANCE): the named copy is skipped. PRODIGY's Items.ClientStats mirrors this table.
+# (RESISTANCE2 and FIRE_RESISTANCE): the named copy is skipped. ACHIEVED's Items.ClientStats mirrors this table.
 CLIENT_CODES = {"AGILITY": (3,), "STRENGTH": (4,), "INTELLECT": (5,), "SPIRIT": (6,), "STAMINA": (7,),
                 "RESISTANCE1": (101,), "RESISTANCE2": (102,), "RESISTANCE3": (103,), "RESISTANCE4": (104,),
                 "RESISTANCE5": (105,), "RESISTANCE6": (106,), "SPELL_POWER": (200, 201), "SPELL_DAMAGE_DONE": (200,),
@@ -558,7 +558,7 @@ CLASS_BITS = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16,
               "Warlock": 256, "Druid": 1024}
 RACE_BITS = {"Human": 1, "Orc": 2, "Dwarf": 4, "Night Elf": 8, "Undead": 16, "Tauren": 32, "Gnome": 64, "Troll": 128}
 SNAPSHOT = HERE / "data" / "forever_items.json"
-ATT_FILE = HERE / "data" / "att_forever.json"  # prodigy_att_read.py: AllTheThings' Forever data (MIT)
+ATT_FILE = HERE / "data" / "att_forever.json"  # achieved_att_read.py: AllTheThings' Forever data (MIT)
 
 
 def client_codes(st: dict) -> tuple[dict, list]:
@@ -633,7 +633,7 @@ def forever_overlay(gear: dict, snap: dict) -> tuple[dict, list]:
     return out, unob
 
 
-# 2026-11-18: the client's own item tables with the server's hotfixes laid over them (prodigy_dbcache.py --items,
+# 2026-11-18: the client's own item tables with the server's hotfixes laid over them (achieved_dbcache.py --items,
 # data/forever_client_items.json). They agree with the probe's answers on 13,142 items except 9 values; where they
 # differ, the table is the newer one (the hotfix cache is written after the scan). They add names the probe didn't see
 # and the few weapons and armor pieces the probe never asked for (levels, no stats: those rows stay "Unconfirmed").
@@ -687,7 +687,7 @@ def client_overlay(gear: dict, client: dict, classic: set) -> tuple[dict, dict]:
 def companion_candidates(data) -> str:
     """Items that may be companion pets: miscellaneous items (class 15) and devices (class 7 subclass 3) with a use
     spell. classic-db doesn't mark companions (a Cat Carrier is class 15 subclass 0 with its own summon spell), so
-    PRODIGY asks the game which of these are (C_PetJournal.GetPetInfoByItemID)."""
+    ACHIEVED asks the game which of these are (C_PetJournal.GetPetInfoByItemID)."""
     out = []
     for r in rows_as_dicts(data["item_template"]):
         cls, sub = num(r["class"]), num(r["subclass"])
@@ -894,7 +894,7 @@ def map_to_world(build: str):
     """(uiMap, x %, y %) -> "map:x:y" in the server's world coordinates, from the client's UiMapAssignment (the zone's
     rectangle on the world). Checked 2026-11-18 on 1,144 NPCs ForeverDB and classic-db both place: 3 yards apart
     (median), 5.5 at the 90th percentile. nil for a map without an assignment (an instance)."""
-    import prodigy_dbcache as dbcache
+    import achieved_dbcache as dbcache
     try:
         rows = dbcache.shipped("UiMapAssignment", build)
     except Exception as e:  # offline, not cached
@@ -984,7 +984,7 @@ def fdb_pets(tame: dict, places: dict, fdb: dict | None, build: str) -> dict:
 
 
 def fdb_rares(places: dict, fdb: dict | None, build: str) -> None:
-    """ForeverDB's rares (PLAN.md F4, 2026-11-19; Rares.lua via prodigy_fdb_read "rares") into npcpos, in place: a rare
+    """ForeverDB's rares (PLAN.md F4, 2026-11-19; Rares.lua via achieved_fdb_read "rares") into npcpos, in place: a rare
     npcpos lacks joins with up to MAX_SPAWNS of its spots (seen in Forever first) as world coordinates; an empty rank
     or level is filled; `respawn` = "lo-hi" in seconds (the 7th field)."""
     FDB_RARE_COUNTS.update({k: 0 for k in FDB_RARE_COUNTS})
@@ -1019,7 +1019,7 @@ def fdb_rares(places: dict, fdb: dict | None, build: str) -> None:
 
 def npc_places(data, wanted: set, more_names: dict | None = None, more: dict | None = None) -> dict:
     """Name, up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them), side, creature type, rank
-    and level range of the creatures PRODIGY shows on a map (recipe and reagent vendors, profession trainers, recipe
+    and level range of the creatures ACHIEVED shows on a map (recipe and reagent vendors, profession trainers, recipe
     quest givers, recipe droppers) and, with ZONE_SPAWNS spawns, of every other creature the This zone page lists:
     real (NOT_REAL), not a critter, trigger or totem, and on no side (a side = a faction's townsfolk)."""
     templates = {num(r["Entry"]): r for r in rows_as_dicts(data["creature_template"])}
@@ -1212,7 +1212,7 @@ def recipe_records(data) -> dict:
     return out
 
 
-# ForeverDB's profession table (2026-11-19, Recipes.lua via prodigy_fdb_read): Forever's recipes, ranks, reagents and
+# ForeverDB's profession table (2026-11-19, Recipes.lua via achieved_fdb_read): Forever's recipes, ranks, reagents and
 # skill-up points. Profession name -> skill line; Skinning, Herbalism and Fishing only have camp crafts (no page)
 FDB_LINES = {"Alchemy": 171, "Blacksmithing": 164, "Enchanting": 333, "Engineering": 202, "Leatherworking": 165,
              "Tailoring": 197, "First Aid": 129, "Mining": 186, "Cooking": COOKING}
@@ -1221,7 +1221,7 @@ FDB_LINES = {"Alchemy": 171, "Blacksmithing": 164, "Enchanting": 333, "Engineeri
 def focus_ids(build: str) -> dict:
     """{place name: spell focus id} from the client's SpellFocusObject table (Forever's new stations: Loom, Sewing
     Machine, Tanning Rack ...); {} offline. A name used twice keeps its lowest id."""
-    import prodigy_dbcache as dbcache
+    import achieved_dbcache as dbcache
     try:
         table = dbcache.shipped("SpellFocusObject", build)
     except Exception as e:
@@ -1367,8 +1367,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear.
     fdb_file: data/fdb_forever.json (ForeverDB's addon data, GPL-3.0 + credit): where Forever's vendors stand."""
     data = read_dump(dump)
-    # AllTheThings' Forever data (prodigy_att_read.py, MIT; with the Forever build only): vendors' goods and quest
-    # rewards join the item sources, its vendors get their names (2026-11-18, PRODIGY/PLAN.md step 3)
+    # AllTheThings' Forever data (achieved_att_read.py, MIT; with the Forever build only): vendors' goods and quest
+    # rewards join the item sources, its vendors get their names (2026-11-18, ACHIEVED/PLAN.md step 3)
     att = None
     if att_file:  # (the command line passes data/att_forever.json with the Forever build)
         import json
@@ -1397,10 +1397,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
             classic_set = {num(r["entry"]) for r in rows_as_dicts(data["item_template"])}
             gear, counts = client_overlay(gear, client, classic_set)
             print(f"Client tables {client.get('build')} (hotfixes laid over): {counts}")
-            if client.get("quests"):  # Forever's quest ids, for /prodigy probe quests (classic ids: "quest")
+            if client.get("quests"):  # Forever's quest ids, for /achieved probe quests (classic ids: "quest")
                 classic["clientquest"] = pack_ids(client["quests"])
-            # Classic items the server said it has no row for (prodigy_dbcache.absent; 2026-11-18: 989, T2, ZG, AQ,
-            # Naxx): not in the game yet. PRODIGY's Items.Unobtainable says "server" for them.
+            # Classic items the server said it has no row for (achieved_dbcache.absent; 2026-11-18: 989, T2, ZG, AQ,
+            # Naxx): not in the game yet. ACHIEVED's Items.Unobtainable says "server" for them.
             if client.get("absent"):
                 classic["notserved"] = pack_ids(sorted(set(client["absent"]) & classic_set))
         # Classic gear the server never answered for has no name in the client either ("#12767" in Gear): Classic's
@@ -1440,21 +1440,21 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         favor, crates = fdb_favor(fdb, client)
         print(f"ForeverDB's camp crafts: {len(camp)}, Merchant's Favor: {len(favor) - 1} vendors, {len(crates)} crates")
         print(f"ForeverDB's pets: {FDB_PET_COUNTS}")
-    name = "PRODIGY_Data_Items"
+    name = "ACHIEVED_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.toc").write_text(
         "## Interface: 16001\n"
-        "## Title: PRODIGY data: items (" + ("Classic + Forever" if snap_build else "Classic") + ")\n"
+        "## Title: ACHIEVED data: items (" + ("Classic + Forever" if snap_build else "Classic") + ")\n"
         + ("## Notes: Gear database, item sources (drops, vendors, quests, chests) and tameable beasts from CMaNGOS classic-db (Classic values).\n"
            if not snap_build else
            f"## Notes: Gear database (CMaNGOS classic-db, with Forever's server values from client {snap_build} laid over it), item sources (drops, vendors, quests, chests) and tameable beasts (Classic values).\n")
-        + "## X-PRODIGY-Forever: " + (snap_build or "") + "\n"
+        + "## X-ACHIEVED-Forever: " + (snap_build or "") + "\n"
         + ("## Author: EmberCatz (data: CMaNGOS classic-db contributors, AllTheThings contributors)\n" if att else
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
-        "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate\n"
+        "## Dependencies: ACHIEVED\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -1465,61 +1465,61 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            if fdb else "")
         + "\nData.lua\n", encoding="utf-8")
     q = loot.lua_string
-    lines = ["-- Generated by tools/prodigy_build_items.py from CMaNGOS classic-db"
+    lines = ["-- Generated by tools/achieved_build_items.py from CMaNGOS classic-db"
              + (f" and Forever's server values (client {snap_build}, data/forever_items.json)" if snap_build else ""),
              f"-- (https://github.com/cmangos/classic-db, commit {commit}). GPL-3.0, see LICENSE.md. Don't edit; rebuild.",
-             'PRODIGY:AddData("gear", {', "\tformat = 1,",
+             'ACHIEVED:AddData("gear", {', "\tformat = 1,",
              '\tfields = { "class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", '
              '"bonding:n", "set:n", "armor:n", "dps:n", "speed:n", "stats:s", "forever:b", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("itemsrc", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("itemsrc", {', "\tformat = 1,",
               '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '
               '"containers:s", "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(sources.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
               "\tindexes = { ids = {"]
     lines += [f"\t\t{kind} = {q(v)}," for kind, v in classic.items()]
-    lines += ["\t} },", "})", 'PRODIGY:AddData("tame", {', "\tformat = 1,",
+    lines += ["\t} },", "})", 'ACHIEVED:AddData("tame", {', "\tformat = 1,",
               '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("cooking", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("cooking", {', "\tformat = 1,",
               '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s", '
               '"yellow:n", "green:n", "grey:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("recipe", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("recipe", {', "\tformat = 1,",
               '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
               '"focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s", "respawn:s" },',
+    lines += ["\t},", "})", 'ACHIEVED:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s", "respawn:s" },',
               "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]
+    lines += ["\t},", "})", 'ACHIEVED:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(','.join(str(n) for n in sorted(v)))}," for k, v in sorted(trainers.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("petfamily", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("petfamily", {', "\tformat = 1,",
               '\tfields = { "name:s", "diet:s", "abilities:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(families.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("collect", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("collect", {', "\tformat = 1,",
               '\tfields = { "kind:s", "item:n", "source:s", "why:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(collect.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("titlehow", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("titlehow", {', "\tformat = 1,",
               '\tfields = { "name:s", "how:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(titles.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("camp", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("camp", {', "\tformat = 1,",
               '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
               '"focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n", "tier:n", "fx:s", "kit:n" },',
               "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(camp.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("favor", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("favor", {', "\tformat = 1,",
               '\tfields = { "name:s", "side:s", "prof:n", "items:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(favor.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("favorcrate", {', "\tformat = 1,",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("favorcrate", {', "\tformat = 1,",
               '\tfields = { "favor:n", "fill:s", "level:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(crates.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
-    for script in (pathlib.Path(__file__), HERE / "prodigy_build_loot.py", HERE / "prodigy_build_data.py"):
+    for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py"):
         shutil.copy2(script, tools / script.name)
     if forever:
         (folder / "tools").mkdir(exist_ok=True)
@@ -1528,11 +1528,11 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
             shutil.copy2(forever.with_name(CLIENT.name), folder / "tools" / CLIENT.name)
     if att:  # MIT: the notice travels with the data
         shutil.copy2(att_file, folder / "tools" / att_file.name)
-        shutil.copy2(HERE / "prodigy_att_read.py", folder / "tools" / "prodigy_att_read.py")
+        shutil.copy2(HERE / "achieved_att_read.py", folder / "tools" / "achieved_att_read.py")
     if fdb:  # GPL-3.0 7(b): ForeverDB's notices travel with the data
-        from prodigy_fdb_read import copy_fdb_notices
+        from achieved_fdb_read import copy_fdb_notices
         shutil.copy2(fdb_file, folder / "tools" / fdb_file.name)
-        shutil.copy2(HERE / "prodigy_fdb_read.py", folder / "tools" / "prodigy_fdb_read.py")
+        shutil.copy2(HERE / "achieved_fdb_read.py", folder / "tools" / "achieved_fdb_read.py")
         copy_fdb_notices(folder)
         lic = HERE / "out" / "att" / "repo" / "LICENSE"
         if lic.exists():

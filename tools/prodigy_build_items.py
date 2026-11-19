@@ -874,6 +874,36 @@ def forever_places(att: dict | None, fdb: dict | None, build: str) -> dict:
 
 
 FDB_RARE_COUNTS = {"added": 0, "rank": 0, "respawn": 0}
+FDB_PET_COUNTS = {"tame": 0, "places": 0, "families": 0}
+
+
+def fdb_pets(tame: dict, places: dict, fdb: dict | None, build: str) -> dict:
+    """ForeverDB's tameable beasts and families (PLAN.md F5, 2026-11-19; Pets.lua): beasts `tame` lacks join it
+    ("family|min|max|rank|name") and npcpos (their spots, seen in Forever first); returns the `petfamily` records
+    (family -> "name|diet|abilities": food types and each ability's first-rank spell id)."""
+    FDB_PET_COUNTS.update({k: 0 for k in FDB_PET_COUNTS})
+    pets = (fdb or {}).get("pets") or {}
+    convert = map_to_world(build) if pets else None
+    for npc, b in sorted((int(k), v) for k, v in pets.items()):
+        if npc not in tame:
+            lo, hi = (b.get("levels") or [0, 0])[:2]
+            tame[npc] = "|".join([str(b["family"]), str(lo or ""), str(hi or lo or ""), str(b.get("rank") or 0),
+                                  b["name"].replace("|", "/")])
+            FDB_PET_COUNTS["tame"] += 1
+        if npc not in places:
+            spawns = [s for s in (convert(ui, x, y) for ui, x, y in b.get("spots") or []) if s][:MAX_SPAWNS]
+            if spawns:
+                places[npc] = "|".join([b["name"].replace("|", "/"), ",".join(spawns), "", "", str(b.get("rank") or "")])
+                FDB_PET_COUNTS["places"] += 1
+    out = {}
+    for fam, f in sorted((int(k), v) for k, v in ((fdb or {}).get("petFamilies") or {}).items()):
+        out[fam] = "|".join([f["name"].replace("|", "/"), ",".join(f.get("diet") or []),
+                             ",".join(str(a) for a in f.get("abilities") or [])])
+    FDB_PET_COUNTS["families"] = len(out)
+    return out
+
+
+
 
 
 def fdb_rares(places: dict, fdb: dict | None, build: str) -> None:
@@ -1264,9 +1294,12 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     fdb_vendors = {int(n) for npcs in ((fdb or {}).get("sold") or {}).values() for n in npcs}  # (F1: ForeverDB's vendors)
     places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | fdb_vendors | set(more), att_names,
                         more)
+    families = {}
     if fdb:
         fdb_rares(places, fdb, snap_build or "1.60.1.70959")
         print(f"ForeverDB's rares: {FDB_RARE_COUNTS}")
+        families = fdb_pets(tame, places, fdb, snap_build or "1.60.1.70959")
+        print(f"ForeverDB's pets: {FDB_PET_COUNTS}")
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -1281,7 +1314,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -1322,6 +1355,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(','.join(str(n) for n in sorted(v)))}," for k, v in sorted(trainers.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("petfamily", {', "\tformat = 1,",
+              '\tfields = { "name:s", "diet:s", "abilities:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(families.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"

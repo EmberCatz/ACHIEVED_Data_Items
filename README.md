@@ -9,7 +9,9 @@ Forever), the items that may be companion pets (PRODIGY asks the game which are)
 professions (alchemy, blacksmithing, enchanting, engineering, leatherworking, tailoring, first aid, smelting: craft
 spell, skill, trainer or recipe item, item made), which PRODIGY checks against the spells your character knows; and where
 creatures live (up to three spawns, side, creature type, rank, levels: every real creature with a spawn since
-2026-11-15, for PRODIGY's This zone page). It is an optional,
+2026-11-15, for PRODIGY's This zone page), and since 2026-11-19 each creature drop's own zones (`itemsrc` field
+`zones`: the client's zone maps its creatures live in when there are at most 3, else the zones holding at least 30 %
+of them; world drops get none). It is an optional,
 load-on-demand data addon: nothing loads until PRODIGY needs it, and never in combat.
 
 ## Where the data comes from

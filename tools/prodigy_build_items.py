@@ -18,6 +18,7 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     weapons (class 2) and armor (class 4) with an equip slot only. classes/races: the bit masks, empty when
                     any may use it. dps in tenths, speed in ms. stats: "type=value,..." in decimal (values may be negative).
   itemsrc[itemID] = drops | dropN | world | vendors | quests | objects | objectN | containers | pickpocket | starts
+                    | dropsBy | rep | zones
                     drops/objects: the TOP_N best sources as "gap=chance" (ids ascending, base 36, chance in thousandths
                     of a percent like PRODIGY_Data_Loot); dropN/objectN: how many there are in all. world: 1 when the
                     item is in a shared loot list used by more than SHARED creature tables (a world drop).
@@ -65,6 +66,12 @@ TABLES = ("creature_template", "creature_loot_template", "reference_loot_templat
           "creature_questrelation", "creature_involvedrelation")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
+# A drop's own zones (2026-11-19, the user's ask: Current Zone and zone mode listed every drop of a zone's creatures,
+# world drops and trade goods that drop everywhere included; devenv/prodigy_zone_drops_audit.py measured it against
+# AllTheThings' curated ZONE_DROPS): the zones its creatures live in when there are at most ZONE_MAX, else only the
+# zones holding at least ZONE_SHARE of them. 8,757 zone drops -> 2,072, ATT's recall 67 % -> 63 % (build 1.60.1.70959).
+ZONE_MAX, ZONE_SHARE = 3, 0.3
+ZONE_BUILD = "1.60.1.70959"  # the client tables the zone rectangles come from (wago.tools, cached in out/wago)
 MAX_DEPTH = 3
 CHEST_TYPES = {3, 25}  # gameobject types whose data1 is a loot id: chests (also ore and herb nodes), fishing holes
 STAT_COLUMNS = [(f"stat_type{i}", f"stat_value{i}") for i in range(1, 11)]
@@ -234,6 +241,55 @@ def fdb_counts() -> dict:
 FDB_SOURCE_COUNTS = fdb_counts()  # what ForeverDB's item facts added on the last build (printed by build())
 
 
+def zone_rects(build: str) -> list:
+    """[(map, x0, x1, y0, y1, uiMap)] of the client's zone-type UiMaps (UiMap.Type 3) in world coordinates, smallest
+    first (a spawn goes to the smallest zone around it). [] without the tables (offline, not cached)."""
+    import prodigy_dbcache as dbcache
+    try:
+        kinds = {k: num(r["Type"]) for k, r in dbcache.shipped("UiMap", build).items()}
+        rows = dbcache.shipped("UiMapAssignment", build)
+    except Exception as e:  # offline, not cached
+        print(f"No UiMap tables for {build} ({e}): drops get no zones", file=sys.stderr)
+        return []
+    rects = []
+    for r in rows.values():
+        ui = num(r["UiMapID"])
+        if kinds.get(ui) != 3 or str(r["OrderIndex"]) != "0" or str(r["WMOGroupID"]) != "0":
+            continue
+        x0, y0, x1, y1 = (float(r[k]) for k in ("Region_0", "Region_1", "Region_3", "Region_4"))
+        rects.append((num(r["MapID"]), min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), ui,
+                      abs(x1 - x0) * abs(y1 - y0)))
+    rects.sort(key=lambda z: z[6])
+    return [z[:6] for z in rects]
+
+
+def creature_zones(data, rects: list) -> dict:
+    """{creature: {uiMap}} from every spawn in classic-db's `creature` table"""
+    out = {}
+    for r in rows_as_dicts(data["creature"]):
+        m, x, y = num(r["map"]), float(r["position_x"]), float(r["position_y"])
+        for z in rects:
+            if z[0] == m and z[1] <= x <= z[2] and z[3] <= y <= z[4]:
+                out.setdefault(num(r["id"]), set()).add(z[5])
+                break
+    return out
+
+
+def drop_zones(creatures, zones_of: dict) -> set:
+    """The zones a drop belongs to: every zone its creatures live in when there are at most ZONE_MAX, else the zones
+    holding at least ZONE_SHARE of its placed creatures."""
+    per, placed = {}, 0
+    for c in creatures:
+        zs = zones_of.get(c)
+        if zs:
+            placed += 1
+            for z in zs:
+                per[z] = per.get(z, 0) + 1
+    if len(per) <= ZONE_MAX:
+        return set(per)
+    return {z for z, n in per.items() if n / placed >= ZONE_SHARE}
+
+
 def source_records(data, att: dict | None = None, fdb: dict | None = None, factions: dict | None = None,
                    client: dict | None = None) -> dict:
     gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: prodigy_build_loot.plausible)
@@ -317,6 +373,7 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
     fdb_item_sources(data, att, fdb, factions or {}, src, entry, client)
 
     out = {}
+    zones_of = creature_zones(data, zone_rects(ZONE_BUILD)) if "creature" in data else {}
     recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
     # gear (2026-11-14, the Gear page's recommendations): its vendors and its quest givers get places too
     gear_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"])
@@ -338,7 +395,8 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
                   ids(e["vendors"]), ids(e["quests"]), top(e["objects"]),
                   str(len(e["objects"])) if len(e["objects"]) > TOP_N else "", ids(e["containers"]),
                   ids(e["pickpocket"]), str(e["starts"]) if e["starts"] else "", ids(e["dropsBy"]),
-                  ",".join(f"{f}:{r}" for f, r in sorted(e["rep"].items()))]
+                  ",".join(f"{f}:{r}" for f, r in sorted(e["rep"].items())),
+                  ids(drop_zones(e["drops"], zones_of)) if e["drops"] and not e["world"] else ""]
         while fields and fields[-1] == "":
             fields.pop()
         if fields:
@@ -1416,7 +1474,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("itemsrc", {', "\tformat = 1,",
               '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '
-              '"containers:s", "pickpocket:s", "starts:n", "dropsBy:s", "rep:s" },', "\trecords = {"]
+              '"containers:s", "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(sources.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
               "\tindexes = { ids = {"]

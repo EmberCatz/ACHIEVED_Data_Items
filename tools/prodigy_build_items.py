@@ -1225,6 +1225,8 @@ def fdb_recipes(fdb: dict, data, client: dict | None, cooking: dict, recipes: di
                 fields[re_i] = reagents
             if fields != before:
                 counts["changed"] += 1
+        if f.get("camp") and line != COOKING:  # (PLAN.md F8: Forever's camp crafts, their own type on the page)
+            fields[6] = "camp"
         fields += [str(f["yellow"] or ""), str(f["green"] or ""), str(f["grey"] or "")]
         counts["colours"] += 1
         table[sid] = "|".join(fields)

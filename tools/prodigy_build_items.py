@@ -970,6 +970,102 @@ def recipe_records(data) -> dict:
     return out
 
 
+# ForeverDB's profession table (2026-11-19, Recipes.lua via prodigy_fdb_read): Forever's recipes, ranks, reagents and
+# skill-up points. Profession name -> skill line; Skinning, Herbalism and Fishing only have camp crafts (no page)
+FDB_LINES = {"Alchemy": 171, "Blacksmithing": 164, "Enchanting": 333, "Engineering": 202, "Leatherworking": 165,
+             "Tailoring": 197, "First Aid": 129, "Mining": 186, "Cooking": COOKING}
+
+
+def focus_ids(build: str) -> dict:
+    """{place name: spell focus id} from the client's SpellFocusObject table (Forever's new stations: Loom, Sewing
+    Machine, Tanning Rack ...); {} offline. A name used twice keeps its lowest id."""
+    import prodigy_dbcache as dbcache
+    try:
+        table = dbcache.shipped("SpellFocusObject", build)
+    except Exception as e:
+        print(f"No SpellFocusObject for {build} ({e}): ForeverDB's places stay unnamed", file=sys.stderr)
+        return {}
+    out = {}
+    for k, r in sorted(table.items(), key=lambda x: int(x[0])):
+        out.setdefault(r.get("Name_lang"), int(k))
+    return out
+
+
+def fdb_recipes(fdb: dict, data, client: dict | None, cooking: dict, recipes: dict, build: str) -> dict:
+    """Lay ForeverDB's profession table over classic-db's recipes, in place; returns counts.
+    New recipes join (their made item's kind, slot, level and quality from classic-db or the client's item table);
+    shared ones take ForeverDB's rank (unless it marks it as Classic trainer data), reagents, made item and where it's
+    learned (when it knows: "i<item>" a recipe item, "t"/"a" a trainer or automatic = 0). Every recipe it knows gets
+    yellow | green | grey (the skill where it turns yellow, green, grey) as three fields at the end.
+    A new recipe nobody knows the source of gets source -1 ("not known"), never "trainer"; a rank ForeverDB gives as 0
+    (it does for ranks it doesn't know: Smelt Azerothium 0, yellow at 275) stays empty."""
+    rows = {num(r["entry"]): r for r in rows_as_dicts(data["item_template"])}
+    items = (client or {}).get("items", {})
+    names = {}
+    for iid, r in sorted(rows.items(), reverse=True):  # lowest id wins
+        names[str(r.get("name") or "")] = iid
+    focus = focus_ids(build)
+
+    def item_row(iid):
+        if iid in rows:
+            return rows[iid]
+        c = items.get(str(iid))
+        if not c:
+            return None
+        return {"class": c["class"], "subclass": c["sub"], "InventoryType": c["inv"], "RequiredLevel": c.get("req") or 0,
+                "Quality": c.get("quality") or 0}
+
+    counts = {"new": 0, "changed": 0, "colours": 0, "skipped": 0}
+    for sid, f in sorted(fdb.get("recipes", {}).items(), key=lambda x: int(x[0])):
+        sid = int(sid)
+        line = FDB_LINES.get(f["prof"])
+        if not line:
+            counts["skipped"] += 1
+            continue
+        table = cooking if line == COOKING else recipes
+        old = table.get(sid)
+        n = 9 if line == COOKING else 13
+        fields = (old.split("|") + [""] * n)[:n] if old else None
+        learned = f.get("learned") or ""
+        source = (int(learned[1:]) if learned[:1] == "i" and learned[1:].isdigit() else
+                  0 if learned in ("t", "a") else None)
+        req = f["skill"] if f["skill"] > 0 and not f.get("classicSkill") else None
+        reagents = f.get("reagents") or ""
+        made = f.get("item") or 0
+        place = focus.get(f.get("focus")) if f.get("focus") else None
+        tools = ",".join(str(names[t]) for t in f.get("tools") or [] if t in names)
+        if fields is None:  # new
+            row = item_row(made) if made else None
+            level = num(row["RequiredLevel"]) if row else 0
+            if line == COOKING:
+                fields = [str(made), str(req or f["skill"] or ""), str(-1 if source is None else source), reagents,
+                          f["name"].replace("|", "/"), str(level or ""), "", str(place or ""), tools]
+            else:
+                kind = recipe_kind(line, f["name"], row)
+                slot = num(row["InventoryType"]) if row and num(row["class"]) in (2, 4) else 0
+                fields = [str(line), str(req or f["skill"] or ""), str(-1 if source is None else source), str(made),
+                          f["name"].replace("|", "/"), reagents, kind, str(slot or ""), "", str(place or ""), tools,
+                          str(level or ""), str(num(row["Quality"])) if row else ""]
+            counts["new"] += 1
+        else:
+            before = list(fields)
+            r_i, s_i, it_i, re_i = (1, 2, 0, 3) if line == COOKING else (1, 2, 3, 5)
+            if req is not None:
+                fields[r_i] = str(req)
+            if source is not None:
+                fields[s_i] = str(source)
+            if made and line != 333:
+                fields[it_i] = str(made)
+            if reagents:
+                fields[re_i] = reagents
+            if fields != before:
+                counts["changed"] += 1
+        fields += [str(f["yellow"] or ""), str(f["green"] or ""), str(f["grey"] or "")]
+        counts["colours"] += 1
+        table[sid] = "|".join(fields)
+    return counts
+
+
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None,
           att_file: pathlib.Path | None = None, fdb_file: pathlib.Path | None = None) -> dict:
     """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear.
@@ -986,7 +1082,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         import json
         fdb = json.loads(fdb_file.read_text(encoding="utf-8"))
     gear, sources, classic, tame = gear_records(data), source_records(data, att, fdb), classic_ids(data), tame_records(data)
-    snap_build = None
+    snap_build, client = None, None
     if forever:
         import json
         snap = json.loads(forever.read_text(encoding="utf-8"))
@@ -1014,6 +1110,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         classic["unobtainable"] = pack_ids(sorted(unob))
         snap_build = snap.get("build", "?")
     cooking, recipes = cooking_records(data), recipe_records(data)
+    fdb_counts = None
+    if fdb and snap_build and fdb.get("recipes"):  # Forever's profession table over Classic's (with the Forever build)
+        fdb_counts = fdb_recipes(fdb, data, client, cooking, recipes, snap_build)
+        print(f"ForeverDB's recipes: {fdb_counts}")
     trainers = trainer_records(data)
     att_vendors = {int(n) for n in (att or {}).get("vendors", {})}
     att_names = {int(n): v[0] for n, v in (att or {}).get("names", {}).items() if int(n) in att_vendors}
@@ -1038,7 +1138,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
            "quest rewards of Forever's items; MIT, see ATT-LICENSE.txt)\n" if att else "")
-        + ("## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand "
+        + ("## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand, "
+           "Forever's recipes, ranks, reagents and skill-up points "
            f"(ForeverDB {fdb.get('version', '?')}; GPL-3.0 with an attribution term, see FDB-NOTICE.txt and FDB-LICENSE.txt)\n"
            if fdb else "")
         + "\nData.lua\n", encoding="utf-8")
@@ -1061,11 +1162,12 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
               '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("cooking", {', "\tformat = 1,",
-              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s" },', "\trecords = {"]
+              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s", '
+              '"yellow:n", "green:n", "grey:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("recipe", {', "\tformat = 1,",
               '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
-              '"focus:n", "tools:s", "level:n", "quality:n" },', "\trecords = {"]
+              '"focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s" },',
               "\trecords = {"]

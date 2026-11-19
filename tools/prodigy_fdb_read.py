@@ -12,7 +12,11 @@ Writes data/fdb_forever.json: {"version", "build", "credit",
   "quests": {id: {"title", "level", "minLevel", "objective", "starts": [kind, id], "ends": [kind, id], "seen", "new"}},
   "names": {npc: name}, "vendors": {npc: [name, title, uiMap, x, y, side]} (vendors and trainers seen in Forever),
   "loot": {npc: {item: [drops, kills]}} (boss drops its players counted),
-  "seenBy": {npc: [items]} (seen dropping from a boss, no chance measured)}.
+  "seenBy": {npc: [items]} (seen dropping from a boss, no chance measured),
+  "recipes": {craft spell: {"prof", "name", "skill", "yellow", "green", "grey", "item", "count", "reagents",
+             "learned" ("i<item>" recipe item, "t" trainer, "a" automatic, "" not known), "camp" (camp tier), "new",
+             "classicSkill" (1: the skill is Classic's trainer data, not seen in Forever), "focus" (a place's name),
+             "tools" (item names)}} (2026-11-19: Forever's profession table)}.
 kind: "n" a creature, "o" a game object.
 """
 import json
@@ -26,7 +30,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE / "out" / "foreverdb"
 OUT = HERE / "data" / "fdb_forever.json"
 CREDIT = "Data from ForeverDB.net (https://foreverdb.net)"
-FILES = ("Meta.lua", "QuestForever.lua", "NPCs.lua", "Loot.lua")
+FILES = ("Meta.lua", "QuestForever.lua", "NPCs.lua", "Loot.lua", "Recipes.lua")
 
 SANDBOX = r"""
 NS = {}
@@ -96,7 +100,30 @@ def read(folder: pathlib.Path) -> dict:
     meta = ns.meta
     return {"version": str(meta["addon"]), "build": str(meta["build"]), "credit": CREDIT,
             "quests": quests, "names": names, "vendors": vendors, "loot": loot,
-            "seenBy": {n: sorted(v) for n, v in seen_by.items()}}
+            "seenBy": {n: sorted(v) for n, v in seen_by.items()}, "recipes": recipes(ns)}
+
+
+def recipes(ns) -> dict:
+    """Recipes.lua: {profession: {{spell, name, skill, yellow, green, grey, item, count, reagents, learned, camp tier,
+    new, skill is Classic trainer data, fewest, most}}} and recipeInfo[spell] (fo = focus name, t = tools)."""
+    info = ns.recipeInfo
+    out = {}
+    for prof, lst in (ns.recipes or {}).items():
+        for r in lst.values():
+            f = [r[i] for i in range(1, 16)]
+            spell = num(str(f[0]))
+            if not spell:
+                continue
+            extra = info[f[0]] if info is not None else None
+            tools = extra["t"] if extra is not None else None
+            out[spell] = {"prof": str(prof), "name": str(f[1]), "skill": int(f[2] or 0), "yellow": int(f[3] or 0),
+                          "green": int(f[4] or 0), "grey": int(f[5] or 0), "item": int(f[6] or 0),
+                          "count": int(f[7] or 1), "reagents": str(f[8] or ""), "learned": str(f[9] or ""),
+                          "camp": int(f[10] or 0), "new": f[11] == 1, "classicSkill": f[12] == 1,
+                          "focus": str(extra["fo"]) if extra is not None and extra["fo"] else "",
+                          "tools": ([str(v) for v in tools.values()] if hasattr(tools, "values") else
+                                    [x.strip() for x in str(tools).split(",") if x.strip()] if tools else [])}
+    return out
 
 
 def copy_fdb_notices(folder: pathlib.Path) -> None:

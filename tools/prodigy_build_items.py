@@ -1294,8 +1294,14 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     fdb_vendors = {int(n) for npcs in ((fdb or {}).get("sold") or {}).values() for n in npcs}  # (F1: ForeverDB's vendors)
     places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | fdb_vendors | set(more), att_names,
                         more)
-    families = {}
-    if fdb:
+    families, collect, titles = {}, {}, {}
+    if fdb:  # (PLAN.md F6: mounts' and pets' Forever sources, how to earn a title)
+        coll = fdb.get("collections") or {}
+        for kind, key in (("m", "mounts"), ("p", "pets")):
+            for spell, (item, source, why) in (coll.get(key) or {}).items():
+                collect[int(spell)] = "|".join([kind, str(item or ""), source.replace("|", "/"), why.replace("|", "/")])
+        for i, (name, how) in enumerate(sorted((coll.get("titles") or {}).items()), 1):
+            titles[i] = name.replace("|", "/") + "|" + how.replace("|", "/")
         fdb_rares(places, fdb, snap_build or "1.60.1.70959")
         print(f"ForeverDB's rares: {FDB_RARE_COUNTS}")
         families = fdb_pets(tame, places, fdb, snap_build or "1.60.1.70959")
@@ -1314,7 +1320,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -1358,6 +1364,12 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += ["\t},", "})", 'PRODIGY:AddData("petfamily", {', "\tformat = 1,",
               '\tfields = { "name:s", "diet:s", "abilities:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(families.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("collect", {', "\tformat = 1,",
+              '\tfields = { "kind:s", "item:n", "source:s", "why:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(collect.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("titlehow", {', "\tformat = 1,",
+              '\tfields = { "name:s", "how:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(titles.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"

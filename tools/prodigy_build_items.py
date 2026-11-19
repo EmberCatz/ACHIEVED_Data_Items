@@ -228,7 +228,7 @@ def faction_ids(build: str) -> dict:
 
 def fdb_counts() -> dict:
     return {"vendors": 0, "rep": 0, "drops": 0, "dropsBy": 0, "containers": 0, "objects": 0, "ambiguous": 0,
-            "unknown": 0}
+            "unknown": 0, "rareDrops": 0}
 
 
 FDB_SOURCE_COUNTS = fdb_counts()  # what ForeverDB's item facts added on the last build (printed by build())
@@ -371,6 +371,19 @@ def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: d
         by_name.setdefault(str(n[0]), set()).add(int(npc))
     for npc, name in (fdb.get("names") or {}).items():
         by_name.setdefault(str(name), set()).add(int(npc))
+    # (the leftovers, 2026-11-19) what players saw a rare drop in Forever (Rares.lua), with its chance; only where we list
+    # no chance for that rare
+    for npc, r in (fdb.get("rares") or {}).items():
+        for item, pct in (r.get("loot") or {}).items():
+            e = entry(int(item))
+            if int(npc) in e["drops"]:
+                continue
+            if float(pct) > 0:
+                e["drops"][int(npc)] = float(pct) / 100
+                counts["rareDrops"] += 1
+            elif int(npc) not in e["dropsBy"]:
+                e["dropsBy"].add(int(npc))
+                counts["rareDrops"] += 1
     item_names, object_names = {}, {}
     for r in rows_as_dicts(data["item_template"]):
         item_names.setdefault(str(r.get("name") or ""), set()).add(num(r["entry"]))
@@ -874,7 +887,7 @@ def forever_places(att: dict | None, fdb: dict | None, build: str) -> dict:
 
 
 FDB_RARE_COUNTS = {"added": 0, "rank": 0, "respawn": 0}
-FDB_PET_COUNTS = {"tame": 0, "places": 0, "families": 0}
+FDB_PET_COUNTS = {"tame": 0, "places": 0, "families": 0, "speed": 0}
 
 
 def fdb_pets(tame: dict, places: dict, fdb: dict | None, build: str) -> dict:
@@ -885,10 +898,16 @@ def fdb_pets(tame: dict, places: dict, fdb: dict | None, build: str) -> dict:
     pets = (fdb or {}).get("pets") or {}
     convert = map_to_world(build) if pets else None
     for npc, b in sorted((int(k), v) for k, v in pets.items()):
+        if npc in tame and b.get("speed"):  # (the leftovers: attack speed, the 6th field)
+            f = (tame[npc].split("|") + [""] * 6)[:6]
+            f[5] = ("%.1f" % b["speed"]).rstrip("0").rstrip(".")
+            tame[npc] = "|".join(f)
+            FDB_PET_COUNTS["speed"] += 1
         if npc not in tame:
             lo, hi = (b.get("levels") or [0, 0])[:2]
             tame[npc] = "|".join([str(b["family"]), str(lo or ""), str(hi or lo or ""), str(b.get("rank") or 0),
-                                  b["name"].replace("|", "/")])
+                                  b["name"].replace("|", "/")] + ([("%.1f" % b["speed"]).rstrip("0").rstrip(".")]
+                                                                  if b.get("speed") else []))
             FDB_PET_COUNTS["tame"] += 1
         if npc not in places:
             spawns = [s for s in (convert(ui, x, y) for ui, x, y in b.get("spots") or []) if s][:MAX_SPAWNS]
@@ -1348,7 +1367,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
               "\tindexes = { ids = {"]
     lines += [f"\t\t{kind} = {q(v)}," for kind, v in classic.items()]
     lines += ["\t} },", "})", 'PRODIGY:AddData("tame", {', "\tformat = 1,",
-              '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s" },', "\trecords = {"]
+              '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("cooking", {', "\tformat = 1,",
               '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s", '

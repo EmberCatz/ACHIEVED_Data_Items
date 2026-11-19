@@ -1252,6 +1252,58 @@ def fdb_recipes(fdb: dict, data, client: dict | None, cooking: dict, recipes: di
     return counts
 
 
+# every profession's skill line by ForeverDB's name (the camp page lists all of them, 2026-11-19)
+ALL_LINES = dict(FDB_LINES, Skinning=393, Herbalism=182, Fishing=356)
+
+
+def fdb_camp(fdb: dict, client: dict | None) -> dict:
+    """Forever's camp features (2026-11-19, the user's ask: a camp page; Recipes.lua's camp tier + Camp.lua): {craft
+    spell: the recipe domain's 16 fields + tier | effect | kit (1: a campfire kit)}, every profession's (Skinning,
+    Herbalism and Fishing included: they have no page of their own)."""
+    items = (client or {}).get("items", {})
+    info = fdb.get("camp") or {}
+    out = {}
+    for sid, f in (fdb.get("recipes") or {}).items():
+        if not f.get("camp"):
+            continue
+        line = ALL_LINES.get(f["prof"])
+        made = f.get("item") or 0
+        c = info.get(str(made)) or info.get(made) or {}
+        if not line:
+            continue
+        learned = f.get("learned") or ""
+        source = (int(learned[1:]) if learned[:1] == "i" and learned[1:].isdigit() else 0 if learned in ("t", "a") else -1)
+        row = items.get(str(made)) or {}
+        req = c.get("skill") or f.get("skill") or 0
+        out[int(sid)] = "|".join(str(v) for v in (
+            line, req, source, made, f["name"].replace("|", "/"), c.get("reagents") or f.get("reagents") or "", "camp",
+            "", "", "", "", row.get("req") or "", row.get("quality") if row.get("quality") is not None else "",
+            f.get("yellow") or "", f.get("green") or "", f.get("grey") or "", c.get("tier") or f["camp"],
+            " ".join((c.get("fx") or "").replace("|", "/").split()), c.get("kit") or ""))
+    return out
+
+
+def fdb_favor(fdb: dict, client: dict | None) -> tuple:
+    """Merchant's Favor (2026-11-19, the user's ask: a page): ({vendor npc: name | side | skill line (0: the Azeroth
+    Commerce Authority's own goods) | "item:price:rank,..."}, {crate item: Favor | "item:count,..." | level}).
+    Record 0 holds the currency and the reputations: "cur=3402,A=2586,H=2587"."""
+    f = fdb.get("favor") or {}
+    if not f:
+        return {}, {}
+    items = (client or {}).get("items", {})
+    ranks = {int(k): v for k, v in (f.get("ranks") or {}).items()}
+    vendors = {0: "|||" + ",".join([f"cur={f.get('currency') or 0}"] + [f"{k}={v}" for k, v in sorted((f.get("rep") or {}).items())])}
+    for npc, (name, side, prof) in (f.get("vendors") or {}).items():
+        offers = (f.get("offers") or {}).get(npc) or (f.get("offers") or {}).get(str(npc)) or {}
+        goods = ",".join(f"{i}:{p}" + (f":{ranks[int(i)]}" if int(i) in ranks else "")
+                         for i, p in sorted(offers.items(), key=lambda x: (int(x[1]), int(x[0]))))
+        vendors[int(npc)] = "|".join([name.replace("|", "/"), side, str(ALL_LINES.get(prof, 0)), goods])
+    crates = {}
+    for item, favor, fill in f.get("crates") or []:
+        crates[int(item)] = f"{favor}|{fill}|{(items.get(str(item)) or {}).get('req') or ''}"
+    return vendors, crates
+
+
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None,
           att_file: pathlib.Path | None = None, fdb_file: pathlib.Path | None = None) -> dict:
     """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear.
@@ -1315,7 +1367,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     fdb_vendors = {int(n) for npcs in ((fdb or {}).get("sold") or {}).values() for n in npcs}  # (F1: ForeverDB's vendors)
     places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | fdb_vendors | set(more), att_names,
                         more)
-    families, collect, titles = {}, {}, {}
+    families, collect, titles, camp, favor, crates = {}, {}, {}, {}, {}, {}
     if fdb:  # (PLAN.md F6: mounts' and pets' Forever sources, how to earn a title)
         coll = fdb.get("collections") or {}
         for kind, key in (("m", "mounts"), ("p", "pets")):
@@ -1326,6 +1378,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         fdb_rares(places, fdb, snap_build or "1.60.1.70959")
         print(f"ForeverDB's rares: {FDB_RARE_COUNTS}")
         families = fdb_pets(tame, places, fdb, snap_build or "1.60.1.70959")
+        camp = fdb_camp(fdb, client)
+        favor, crates = fdb_favor(fdb, client)
+        print(f"ForeverDB's camp crafts: {len(camp)}, Merchant's Favor: {len(favor) - 1} vendors, {len(crates)} crates")
         print(f"ForeverDB's pets: {FDB_PET_COUNTS}")
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
@@ -1341,7 +1396,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: PRODIGY\n"
-        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow\n"
+        "## X-PRODIGY-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -1391,6 +1446,17 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += ["\t},", "})", 'PRODIGY:AddData("titlehow", {', "\tformat = 1,",
               '\tfields = { "name:s", "how:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(titles.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("camp", {', "\tformat = 1,",
+              '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
+              '"focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n", "tier:n", "fx:s", "kit:n" },',
+              "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(camp.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("favor", {', "\tformat = 1,",
+              '\tfields = { "name:s", "side:s", "prof:n", "items:s" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(favor.items())]
+    lines += ["\t},", "})", 'PRODIGY:AddData("favorcrate", {', "\tformat = 1,",
+              '\tfields = { "favor:n", "fill:s", "level:n" },', "\trecords = {"]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(crates.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"

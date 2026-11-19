@@ -34,7 +34,12 @@ Writes data/fdb_forever.json: {"version", "build", "credit",
   "collections": {"mounts": {spell: [item, source, why]}, "pets": {spell: [item, source, why]},
                   "titles": {name: how}} (Collections.lua, PLAN.md F6; source = "kind~text~1 seen in Forever"),
   "unoffered": [Classic quests players were most likely never offered in Forever] (QuestClassic.lua qcGone, a guess),
-  "chains": [{"name", "why", "quests": [ids]}] (SpecialQuests.lua: Forever's special chains; PLAN.md F7)}.
+  "chains": [{"name", "why", "quests": [ids]}] (SpecialQuests.lua: Forever's special chains; PLAN.md F7),
+  "camp": {made item: {"prof", "tier", "skill", "kit", "reagents", "fx"}} (Camp.lua: every profession's camp
+          features, 2026-11-19),
+  "favor": {"currency", "rep": {"A", "H"}, "vendors": {npc: [name, side, profession name or ""]},
+           "offers": {npc: {item: price in Favor}}, "ranks": {item: reputation rank it needs},
+           "crates": [[crate item, Favor it earns, "item:count,..." to fill it]]} (Favor.lua: Merchant's Favor).
 kind: "n" a creature, "o" a game object.
 """
 import json
@@ -49,7 +54,8 @@ ROOT = HERE / "out" / "foreverdb"
 OUT = HERE / "data" / "fdb_forever.json"
 CREDIT = "Data from ForeverDB.net (https://foreverdb.net)"
 FILES = ("Meta.lua", "QuestForever.lua", "NPCs.lua", "Loot.lua", "Recipes.lua", "Items.lua", "Dungeons.lua",
-         "QuestXP.lua", "Rares.lua", "Pets.lua", "Collections.lua", "QuestClassic.lua", "SpecialQuests.lua")
+         "QuestXP.lua", "Rares.lua", "Pets.lua", "Collections.lua", "QuestClassic.lua", "SpecialQuests.lua",
+         "Camp.lua", "Favor.lua")
 
 SANDBOX = r"""
 NS = {}
@@ -136,7 +142,7 @@ def read(folder: pathlib.Path) -> dict:
             "itemFacts": item_facts(ns), "dungeons": dungeons, "bossLoot": boss_loot,
             "rares": rares(ns), "pets": pets(ns), "petFamilies": pet_families(ns), "collections": collections(ns),
             "unoffered": sorted(int(k) for k in (ns.qcGone or {}).keys() if num(str(k))),
-            "chains": chains(ns),
+            "chains": chains(ns), "camp": camp(ns), "favor": favor(ns),
             "questDrops": {int(i): {int(c): float(p) for c, p in v.items()} for i, v in (ns.qdrop or {}).items()
                            if num(str(i))}}
 
@@ -303,6 +309,40 @@ def item_facts(ns) -> dict:
                                    int(f[3]) if f[3].isdigit() else 0]
         if rec and num(str(item)):
             out[int(item)] = rec
+    return out
+
+
+def camp(ns) -> dict:
+    """Camp.lua: camp = {{prof, tier, skill, item, name, kit, reagents, fx}}"""
+    out = {}
+    for c in (ns.camp or {}).values():
+        if c["item"]:
+            out[int(c["item"])] = {"prof": str(c["prof"] or ""), "tier": int(c["tier"] or 0), "skill": int(c["skill"] or 0),
+                                   "kit": int(c["kit"] or 0), "reagents": str(c["reagents"] or ""),
+                                   "fx": str(c["fx"] or "")}
+    return out
+
+
+def favor(ns) -> dict:
+    """Favor.lua: favor = {cur, rep = {A, H}, vendors[npc] = {name, side, map, x, y, profession}, offers[npc] = {item,
+    price, ...}, rank[item] = rank, crates = {{item, favor, {item, count, ...}, n}}}"""
+    f = ns.favor
+    if f is None:
+        return {}
+
+    def pairs_of(t):
+        v = [t[i] for i in range(1, len(t) + 1)]
+        return list(zip(v[0::2], v[1::2]))
+
+    out = {"currency": int(f["cur"] or 0), "rep": {k: int(v) for k, v in (f["rep"] or {}).items()},
+           "vendors": {}, "offers": {}, "ranks": {int(k): int(v) for k, v in (f["rank"] or {}).items()}, "crates": []}
+    for npc, v in (f["vendors"] or {}).items():
+        out["vendors"][int(npc)] = [str(v[1] or ""), str(v[2] or ""), str(v[6] or "")]
+    for npc, t in (f["offers"] or {}).items():
+        out["offers"][int(npc)] = {int(i): int(p) for i, p in pairs_of(t)}
+    for c in (f["crates"] or {}).values():
+        need = ",".join(f"{int(i)}:{int(n)}" for i, n in pairs_of(c[3]))
+        out["crates"].append([int(c[1]), int(c[2]), need])
     return out
 
 

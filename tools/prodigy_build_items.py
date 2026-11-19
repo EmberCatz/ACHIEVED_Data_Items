@@ -212,7 +212,30 @@ def vendor_pairs(data):
                 yield num(r["Entry"]), item
 
 
-def source_records(data, att: dict | None = None, fdb: dict | None = None) -> dict:
+def faction_ids(build: str) -> dict:
+    """{faction name: id} from the client's Faction table (ForeverDB names its reputation rewards' factions); {} offline"""
+    import prodigy_dbcache as dbcache
+    try:
+        table = dbcache.shipped("Faction", build)
+    except Exception as e:
+        print(f"No Faction table for {build} ({e}): ForeverDB's reputation rewards stay out", file=sys.stderr)
+        return {}
+    out = {}
+    for k, r in sorted(table.items(), key=lambda x: int(x[0])):
+        out.setdefault(r.get("Name_lang"), int(k))
+    return out
+
+
+def fdb_counts() -> dict:
+    return {"vendors": 0, "rep": 0, "drops": 0, "dropsBy": 0, "containers": 0, "objects": 0, "ambiguous": 0,
+            "unknown": 0}
+
+
+FDB_SOURCE_COUNTS = fdb_counts()  # what ForeverDB's item facts added on the last build (printed by build())
+
+
+def source_records(data, att: dict | None = None, fdb: dict | None = None, factions: dict | None = None,
+                   client: dict | None = None) -> dict:
     gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: prodigy_build_loot.plausible)
     refs = loot.resolve(loot.plausible(loot.numeric_rows(data["reference_loot_template"]), gear)[0])
     creature_loot = loot.resolve(loot.plausible((r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0),
@@ -231,7 +254,7 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None) -> di
     def entry(item):
         return src.setdefault(item, {"drops": {}, "objects": {}, "vendors": set(), "quests": set(), "containers": set(),
                                      "pickpocket": set(), "world": False, "starts": 0,
-                                     "dropsBy": set()})
+                                     "dropsBy": set(), "rep": {}})
 
     folded = {}
     for lid, t in creature_loot.items():
@@ -291,6 +314,7 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None) -> di
     for r in rows_as_dicts(data["item_template"]):
         if num(r["startquest"]):
             entry(num(r["entry"]))["starts"] = num(r["startquest"])
+    fdb_item_sources(data, att, fdb, factions or {}, src, entry, client)
 
     out = {}
     recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
@@ -313,12 +337,86 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None) -> di
         fields = [top(e["drops"]), str(len(e["drops"])) if len(e["drops"]) > TOP_N else "", "1" if e["world"] else "",
                   ids(e["vendors"]), ids(e["quests"]), top(e["objects"]),
                   str(len(e["objects"])) if len(e["objects"]) > TOP_N else "", ids(e["containers"]),
-                  ids(e["pickpocket"]), str(e["starts"]) if e["starts"] else "", ids(e["dropsBy"])]
+                  ids(e["pickpocket"]), str(e["starts"]) if e["starts"] else "", ids(e["dropsBy"]),
+                  ",".join(f"{f}:{r}" for f, r in sorted(e["rep"].items()))]
         while fields and fields[-1] == "":
             fields.pop()
         if fields:
             out[item] = "|".join(fields)
     return out
+
+
+def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: dict | None = None) -> None:
+    """ForeverDB's item facts (PLAN.md F1, 2026-11-19; prodigy_fdb_read: "sold", "itemFacts"), into src in place:
+    - its vendors (NPCs.lua: Forever's vendors too) join the item's vendors;
+    - reputation rewards: e["rep"][faction id] = the rank (4 Neutral .. 8 Exalted), the faction by the client's name;
+    - a drop it names (its likeliest source, by name) where we list no drop at all: the name matched to a creature
+      (classic-db's, ATT's and ForeverDB's names; only when the name means one creature), with ForeverDB's chance
+      when it has one, else as "chance unknown" (dropsBy); a name that is no creature: a container item (the client's
+      item names: Lockboxes, Box of Supplies ...) or a chest with ForeverDB's chance. Ambiguous names stay out."""
+    counts = FDB_SOURCE_COUNTS
+    counts.update(fdb_counts())
+    if not fdb:
+        return
+    for item, npcs in (fdb.get("sold") or {}).items():
+        e = entry(int(item))
+        for npc in npcs:
+            if int(npc) not in e["vendors"]:
+                e["vendors"].add(int(npc))
+                counts["vendors"] += 1
+    by_name = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        by_name.setdefault(str(r.get("Name") or ""), set()).add(num(r["Entry"]))
+    for npc, n in (att or {}).get("names", {}).items():
+        by_name.setdefault(str(n[0]), set()).add(int(npc))
+    for npc, name in (fdb.get("names") or {}).items():
+        by_name.setdefault(str(name), set()).add(int(npc))
+    item_names, object_names = {}, {}
+    for r in rows_as_dicts(data["item_template"]):
+        item_names.setdefault(str(r.get("name") or ""), set()).add(num(r["entry"]))
+    for iid, c in (client or {}).get("items", {}).items():
+        if c.get("name"):
+            item_names.setdefault(str(c["name"]), set()).add(int(iid))
+    for r in rows_as_dicts(data["gameobject_template"]):
+        if num(r["type"]) in CHEST_TYPES:
+            object_names.setdefault(str(r.get("name") or ""), set()).add(num(r["entry"]))
+    for item, facts in (fdb.get("itemFacts") or {}).items():
+        item = int(item)
+        for name, rank in facts.get("rep") or []:
+            fid = factions.get(name)
+            if fid:
+                e = entry(item)
+                e["rep"][fid] = min(e["rep"].get(fid, 9), int(rank))
+                counts["rep"] += 1
+        drop = facts.get("drop")
+        if not drop:
+            continue
+        have = src.get(item)
+        if have and (have["drops"] or have["dropsBy"] or have["world"]):
+            continue
+        ids = by_name.get(drop[0], set())
+        if not ids:  # not a creature: a container item (Lockbox, Box of Supplies ...) or a chest by its name
+            box, chest = item_names.get(drop[0], set()), object_names.get(drop[0], set())
+            if len(box) == 1:
+                entry(item)["containers"].add(next(iter(box)))
+                counts["containers"] += 1
+            elif len(chest) == 1 and drop[1] > 0:
+                entry(item)["objects"][next(iter(chest))] = drop[1] / 10000
+                counts["objects"] += 1
+            else:
+                counts["ambiguous" if box or chest else "unknown"] += 1
+            continue
+        if len(ids) != 1:
+            counts["ambiguous"] += 1
+            continue
+        npc = next(iter(ids))
+        e = entry(item)
+        if drop[1] > 0:
+            e["drops"][npc] = drop[1] / 10000
+            counts["drops"] += 1
+        else:
+            e["dropsBy"].add(npc)
+            counts["dropsBy"] += 1
 
 
 # ------------------------------------------------------------------------------------------- output
@@ -1081,7 +1179,15 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if fdb_file:
         import json
         fdb = json.loads(fdb_file.read_text(encoding="utf-8"))
-    gear, sources, classic, tame = gear_records(data), source_records(data, att, fdb), classic_ids(data), tame_records(data)
+    factions = faction_ids(str(fdb.get("build") or "1.60.1.70959")) if fdb and forever else {}
+    client_items = None
+    if forever and forever.with_name(CLIENT.name).exists():
+        import json
+        client_items = json.loads(forever.with_name(CLIENT.name).read_text(encoding="utf-8"))
+    gear, sources, classic, tame = (gear_records(data), source_records(data, att, fdb, factions, client_items),
+                                    classic_ids(data), tame_records(data))
+    if fdb:
+        print(f"ForeverDB's item facts: {FDB_SOURCE_COUNTS}")
     snap_build, client = None, None
     if forever:
         import json
@@ -1118,7 +1224,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     att_vendors = {int(n) for n in (att or {}).get("vendors", {})}
     att_names = {int(n): v[0] for n, v in (att or {}).get("names", {}).items() if int(n) in att_vendors}
     more = forever_places(att, fdb, snap_build or "1.60.1.70959") if (att or fdb) else {}
-    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | set(more), att_names, more)
+    fdb_vendors = {int(n) for npcs in ((fdb or {}).get("sold") or {}).values() for n in npcs}  # (F1: ForeverDB's vendors)
+    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | fdb_vendors | set(more), att_names,
+                        more)
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -1139,7 +1247,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
            "quest rewards of Forever's items; MIT, see ATT-LICENSE.txt)\n" if att else "")
         + ("## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand, "
-           "Forever's recipes, ranks, reagents and skill-up points "
+           "Forever's recipes, ranks, reagents and skill-up points, items' vendors, reputation rewards and drops "
            f"(ForeverDB {fdb.get('version', '?')}; GPL-3.0 with an attribution term, see FDB-NOTICE.txt and FDB-LICENSE.txt)\n"
            if fdb else "")
         + "\nData.lua\n", encoding="utf-8")
@@ -1153,7 +1261,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("itemsrc", {', "\tformat = 1,",
               '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '
-              '"containers:s", "pickpocket:s", "starts:n", "dropsBy:s" },', "\trecords = {"]
+              '"containers:s", "pickpocket:s", "starts:n", "dropsBy:s", "rep:s" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(sources.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
               "\tindexes = { ids = {"]

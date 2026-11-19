@@ -50,7 +50,8 @@ with its vendors' names. ATT's drops have no chances, so they are left out. ATT'
 
 **Data from ForeverDB.net (https://foreverdb.net):** where Forever's vendors and trainers stand (the ones its players
 saw in Forever), and Forever's profession table (its recipes, the skill they need, reagents, where they're learned,
-the skill-up points, crafting stations; laid over classic-db's recipes by `prodigy_build_items.fdb_recipes`), from the data in ForeverDB's addon (GPL-3.0 with an attribution term, see `FDB-NOTICE.txt` and
+the skill-up points, crafting stations; laid over classic-db's recipes by `prodigy_build_items.fdb_recipes`), and
+items' vendors, reputation rewards and the drops it names (`prodigy_build_items.fdb_item_sources`), from the data in ForeverDB's addon (GPL-3.0 with an attribution term, see `FDB-NOTICE.txt` and
 `FDB-LICENSE.txt`; `tools/prodigy_fdb_read.py`, `tools/fdb_forever.json`). Their map positions, and ATT's, are turned
 into world coordinates with the client's UiMapAssignment table. ForeverDB's code and its website's API are not used.
 

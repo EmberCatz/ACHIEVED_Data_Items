@@ -16,7 +16,10 @@ Writes data/fdb_forever.json: {"version", "build", "credit",
   "recipes": {craft spell: {"prof", "name", "skill", "yellow", "green", "grey", "item", "count", "reagents",
              "learned" ("i<item>" recipe item, "t" trainer, "a" automatic, "" not known), "camp" (camp tier), "new",
              "classicSkill" (1: the skill is Classic's trainer data, not seen in Forever), "focus" (a place's name),
-             "tools" (item names)}} (2026-11-19: Forever's profession table)}.
+             "tools" (item names)}} (2026-11-19: Forever's profession table),
+  "sold": {item: [vendor npc, ...]} (NPCs.lua: who sells it, Forever's vendors included),
+  "itemFacts": {item: {"rep": [[faction name, rank 4-8]], "drop": [creature or object name, chance in 1/10000,
+               1 = Classic data, number of sources]}} (Items.lua, PLAN.md F1)}.
 kind: "n" a creature, "o" a game object.
 """
 import json
@@ -30,7 +33,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE / "out" / "foreverdb"
 OUT = HERE / "data" / "fdb_forever.json"
 CREDIT = "Data from ForeverDB.net (https://foreverdb.net)"
-FILES = ("Meta.lua", "QuestForever.lua", "NPCs.lua", "Loot.lua", "Recipes.lua")
+FILES = ("Meta.lua", "QuestForever.lua", "NPCs.lua", "Loot.lua", "Recipes.lua", "Items.lua")
 
 SANDBOX = r"""
 NS = {}
@@ -100,7 +103,40 @@ def read(folder: pathlib.Path) -> dict:
     meta = ns.meta
     return {"version": str(meta["addon"]), "build": str(meta["build"]), "credit": CREDIT,
             "quests": quests, "names": names, "vendors": vendors, "loot": loot,
-            "seenBy": {n: sorted(v) for n, v in seen_by.items()}, "recipes": recipes(ns)}
+            "seenBy": {n: sorted(v) for n, v in seen_by.items()}, "recipes": recipes(ns), "sold": sold(ns),
+            "itemFacts": item_facts(ns)}
+
+
+def sold(ns) -> dict:
+    """NPCs.lua sold[item] = {npc, price, stack, limited, npc, ...}: {item: [npcs]}"""
+    out = {}
+    for item, row in (ns.sold or {}).items():
+        values = [row[i] for i in range(1, len(row) + 1)]
+        npcs = sorted({int(values[i]) for i in range(0, len(values), 4) if isinstance(values[i], (int, float))})
+        if npcs and num(str(item)):
+            out[int(item)] = npcs
+    return out
+
+
+def item_facts(ns) -> dict:
+    """Items.lua [item] = "part|part": r<faction>~<rank> (a reputation reward), d<source>~<chance x10>~<classic>~
+    <sources>~<chance x100> (its likeliest drop source, by name). Only those two parts are kept."""
+    out = {}
+    for item, text in (ns["items"] or {}).items():
+        rec = {}
+        for part in str(text).split("|"):
+            if part[:1] == "r" and "~" in part:
+                name, rank = part[1:].rsplit("~", 1)
+                if rank.isdigit():
+                    rec.setdefault("rep", []).append([name, int(rank)])
+            elif part[:1] == "d" and "~" in part:
+                f = (part[1:].split("~") + ["0"] * 5)[:5]
+                if f[0]:
+                    rec["drop"] = [f[0], int(f[4] or 0) if f[4].isdigit() else 0, int(f[2] == "1"),
+                                   int(f[3]) if f[3].isdigit() else 0]
+        if rec and num(str(item)):
+            out[int(item)] = rec
+    return out
 
 
 def recipes(ns) -> dict:

@@ -873,6 +873,43 @@ def forever_places(att: dict | None, fdb: dict | None, build: str) -> dict:
     return out
 
 
+FDB_RARE_COUNTS = {"added": 0, "rank": 0, "respawn": 0}
+
+
+def fdb_rares(places: dict, fdb: dict | None, build: str) -> None:
+    """ForeverDB's rares (PLAN.md F4, 2026-11-19; Rares.lua via prodigy_fdb_read "rares") into npcpos, in place: a rare
+    npcpos lacks joins with up to MAX_SPAWNS of its spots (seen in Forever first) as world coordinates; an empty rank
+    or level is filled; `respawn` = "lo-hi" in seconds (the 7th field)."""
+    FDB_RARE_COUNTS.update({k: 0 for k in FDB_RARE_COUNTS})
+    rares = (fdb or {}).get("rares") or {}
+    if not rares:
+        return
+    convert = map_to_world(build)
+    for npc, r in sorted((int(k), v) for k, v in rares.items()):
+        lv = r.get("levels") or [0, 0]
+        level = (str(lv[0]) if lv[0] == lv[1] else f"{lv[0]}-{lv[1]}") if lv[0] else ""
+        if npc not in places:
+            spawns = [s for s in (convert(ui, x, y) for ui, x, y in r.get("spots") or []) if s][:MAX_SPAWNS]
+            if not spawns:
+                continue
+            places[npc] = "|".join([r["name"].replace("|", "/"), ",".join(spawns), "", "", str(r.get("rank") or ""),
+                                    level])
+            FDB_RARE_COUNTS["added"] += 1
+        f = (places[npc].split("|") + [""] * 7)[:7]
+        if f[4] in ("", "0") and r.get("rank"):
+            f[4] = str(r["rank"])
+            FDB_RARE_COUNTS["rank"] += 1
+        if not f[5] and level:
+            f[5] = level
+        lo, hi = (r.get("respawn") or [0, 0])[:2]
+        if lo:
+            f[6] = f"{lo}-{hi or lo}"
+            FDB_RARE_COUNTS["respawn"] += 1
+        while f and f[-1] == "":
+            f.pop()
+        places[npc] = "|".join(f)
+
+
 def npc_places(data, wanted: set, more_names: dict | None = None, more: dict | None = None) -> dict:
     """Name, up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them), side, creature type, rank
     and level range of the creatures PRODIGY shows on a map (recipe and reagent vendors, profession trainers, recipe
@@ -1227,6 +1264,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     fdb_vendors = {int(n) for npcs in ((fdb or {}).get("sold") or {}).values() for n in npcs}  # (F1: ForeverDB's vendors)
     places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | fdb_vendors | set(more), att_names,
                         more)
+    if fdb:
+        fdb_rares(places, fdb, snap_build or "1.60.1.70959")
+        print(f"ForeverDB's rares: {FDB_RARE_COUNTS}")
     name = "PRODIGY_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -1277,7 +1317,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
               '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
               '"focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n" },', "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
-    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s" },',
+    lines += ["\t},", "})", 'PRODIGY:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s", "respawn:s" },',
               "\trecords = {"]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
     lines += ["\t},", "})", 'PRODIGY:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]

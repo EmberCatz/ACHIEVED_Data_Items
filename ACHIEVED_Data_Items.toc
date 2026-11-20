@@ -5,7 +5,7 @@
 ## Author: EmberCatz (data: CMaNGOS classic-db contributors, AllTheThings contributors)
 ## LoadOnDemand: 1
 ## Dependencies: ACHIEVED
-## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate
+## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame
 ## X-License: GPL-3.0
 ## X-Source: https://github.com/cmangos/classic-db @ c33f90b8eeb3f8bacb53d5cbfee45075c80b416c
 ## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ 4e915bf3d3993f4bc9a7315b5440b4204b2ae2fc (vendors and quest rewards of Forever's items; MIT, see ATT-LICENSE.txt)

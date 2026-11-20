@@ -57,13 +57,14 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import achieved_build_loot as loot  # noqa: E402
+import achieved_schema as schema  # noqa: E402  (every domain's field list)
 from achieved_build_data import pack_ids  # noqa: E402
 
 TABLES = ("creature_template", "creature_loot_template", "reference_loot_template", "item_template", "npc_vendor",
           "npc_vendor_template",
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
           "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template", "creature",
-          "creature_questrelation", "creature_involvedrelation")
+          "creature_questrelation", "creature_involvedrelation", "pet_familystats")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 # A drop's own zones (2026-11-19, the user's ask: Current Zone and zone mode listed every drop of a zone's creatures,
@@ -596,7 +597,7 @@ def forever_overlay(gear: dict, snap: dict) -> tuple[dict, list]:
     for key, s in snap["items"].items():
         iid = int(key)
         old = gear.get(iid)
-        f = old.split("|") + [""] * 16 if old else [""] * 16
+        f = old.split("|") + [""] * schema.width("gear") if old else [""] * schema.width("gear")
         f = f[:16]
         classic_stats = {}
         for part in f[13].split(","):
@@ -667,7 +668,7 @@ def client_overlay(gear: dict, client: dict, classic: set) -> tuple[dict, dict]:
                  "", "", "", "", "", (c.get("name") or "").replace("|", "/")]
             counts["added"] += 1
         else:
-            f = (rec.split("|") + [""] * 16)[:16]
+            f = (rec.split("|") + [""] * schema.width("gear"))[:schema.width("gear")]
             if f[14] != "1":
                 continue  # Classic's record the server never confirmed: Classic's values stay
             new = [str(c.get("quality") if c.get("quality") is not None else f[3]), str(c.get("ilvl") or f[4]),
@@ -712,6 +713,90 @@ def tame_records(data) -> dict:
             out[num(r["Entry"])] = "|".join([str(num(r["Family"])), str(num(r["MinLevel"])), str(num(r["MaxLevel"])),
                                              str(num(r.get("Rank", 0))), name])
     return out
+
+
+HUNTER_FAMILIES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 20, 21, 24, 25, 26, 27, 312, 319}  # (312 Core Hound, 319 Fox: Forever's)
+
+
+def untame_records(data, tame: dict) -> dict:
+    """Beasts of a hunter family that can't be tamed (2026-11-20, the Hunter pets page's "Untameable" filter):
+    untame[npcID] = family | minLevel | maxLevel | rank | name; none that `tame` holds, no test creatures."""
+    spawned = {num(r["id"]) for r in rows_as_dicts(data["creature"])}
+    out = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        npc, fam = num(r["Entry"]), num(r.get("Family", 0))
+        # a beast in the world: no druid forms, trainers' display pets or GM markers (no spawn, or a "(...)" name)
+        if fam in HUNTER_FAMILIES and npc not in tame and not num(r.get("CreatureTypeFlags", 0)) & TAMEABLE \
+                and num(r.get("CreatureType", 0)) == 1 and npc in spawned and "(" not in str(r["Name"]) \
+                and not NOT_REAL.search(str(r["Name"])):
+            out[npc] = "|".join([str(fam), str(num(r["MinLevel"])), str(num(r["MaxLevel"])), str(num(r.get("Rank", 0))),
+                                 str(r["Name"]).replace("|", "/")])
+    return out
+
+
+# The abilities a tamed beast knows (2026-11-20): classic-db's creature_template.PetSpellDataId points into the client's
+# CreatureSpellData table, which Forever's client no longer has; Classic Era's (build PET_SPELL_BUILD, wago.tools' CSV
+# export, Blizzard's game data like the map overlays) stands in. Classic values: Forever renamed or replaced some
+# abilities (ACHIEVED says so).
+PET_SPELL_DATA = HERE / "data" / "classic_creaturespelldata.csv"
+PET_SPELL_BUILD = "1.15.9.70576"
+
+
+def tame_teaches(data, tame: dict, path: pathlib.Path = PET_SPELL_DATA) -> int:
+    """tame[npc]'s `teaches` field (the 7th) = the spell ids it knows when tamed, in place; returns how many got one."""
+    import csv
+    if not path.exists():
+        return 0
+    sets = {}
+    with path.open(newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            spells = [int(r[f"Spells_{i}"]) for i in range(4) if int(r.get(f"Spells_{i}") or 0) > 0]
+            if spells:
+                sets[int(r["ID"])] = spells
+    width, n = schema.width("tame"), 0
+    for r in rows_as_dicts(data["creature_template"]):
+        npc = num(r["Entry"])
+        spells = sets.get(num(r.get("PetSpellDataId", 0))) if npc in tame else None
+        if spells:
+            fields = (tame[npc].split("|") + [""] * width)[:width]
+            fields[6] = ",".join(str(s) for s in spells)
+            tame[npc] = "|".join(fields).rstrip("|")
+            n += 1
+    return n
+
+
+# A family's role (2026-11-20, the Hunter pets page's Specialization): Forever has no pet talent trees; the grouping
+# follows the family's stat modifiers (classic-db pet_familystats): damage +5 % or more = offense, more health or armor
+# +10 % = defense, else general. That reproduces the usual Offense / General / Defense split of the 17 Classic families;
+# Forever's two new ones have no modifiers in Classic's data and take the role later games gave them.
+FOREVER_SPEC = {312: "offense", 319: "general"}  # Core Hound, Fox
+
+
+def family_mods(data) -> dict:
+    """{family: (health, armor, damage)} from pet_familystats. classic-db's column names are off: what it calls
+    damageModifier is the armor factor and armorModifier the damage one (Turtle: armor 1.13, damage 0.90; Cat: damage
+    1.10), so the values are read by position."""
+    out = {}
+    for row in data.get("pet_familystats", ((), ()))[1]:
+        fam, health, second, third = (float(v) for v in row[:4])
+        if int(fam) > 0:
+            out[int(fam)] = (health, second, third)
+    return out
+
+
+def family_spec(fam: int, mods: tuple | None) -> str:
+    if fam in FOREVER_SPEC or not mods:
+        return FOREVER_SPEC.get(fam, "")
+    health, armor, damage = mods
+    if damage >= 1.05:
+        return "offense"
+    if health > 1.0 or armor >= 1.10:
+        return "defense"
+    return "general"
+
+
+def fmt_mod(v: float) -> str:
+    return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
 COOKING = 185  # the skill line
@@ -957,9 +1042,9 @@ def fdb_pets(tame: dict, places: dict, fdb: dict | None, build: str) -> dict:
     convert = map_to_world(build) if pets else None
     for npc, b in sorted((int(k), v) for k, v in pets.items()):
         if npc in tame and b.get("speed"):  # (the leftovers: attack speed, the 6th field)
-            f = (tame[npc].split("|") + [""] * 6)[:6]
+            f = (tame[npc].split("|") + [""] * schema.width("tame"))[:schema.width("tame")]
             f[5] = ("%.1f" % b["speed"]).rstrip("0").rstrip(".")
-            tame[npc] = "|".join(f)
+            tame[npc] = "|".join(f).rstrip("|")  # (no empty trailing fields)
             FDB_PET_COUNTS["speed"] += 1
         if npc not in tame:
             lo, hi = (b.get("levels") or [0, 0])[:2]
@@ -974,8 +1059,12 @@ def fdb_pets(tame: dict, places: dict, fdb: dict | None, build: str) -> dict:
                 FDB_PET_COUNTS["places"] += 1
     out = {}
     for fam, f in sorted((int(k), v) for k, v in ((fdb or {}).get("petFamilies") or {}).items()):
+        # (2026-11-20) spec, mods "health,armor,damage" and every rank: "Name=spell@level,...;Name=..." in the order of
+        # abilities; spec and mods are filled by the caller (family_mods, family_spec)
+        ranks = ";".join(name.replace("|", "/").replace(";", ",").replace("=", "-") + "="
+                         + ",".join(f"{sid}@{lv}" for sid, lv in rk) for name, rk in f.get("ranks") or [])
         out[fam] = "|".join([f["name"].replace("|", "/"), ",".join(f.get("diet") or []),
-                             ",".join(str(a) for a in f.get("abilities") or [])])
+                             ",".join(str(a) for a in f.get("abilities") or []), "", "", ranks]).rstrip("|")
     FDB_PET_COUNTS["families"] = len(out)
     return out
 
@@ -1002,7 +1091,7 @@ def fdb_rares(places: dict, fdb: dict | None, build: str) -> None:
             places[npc] = "|".join([r["name"].replace("|", "/"), ",".join(spawns), "", "", str(r.get("rank") or ""),
                                     level])
             FDB_RARE_COUNTS["added"] += 1
-        f = (places[npc].split("|") + [""] * 7)[:7]
+        f = (places[npc].split("|") + [""] * schema.width("npcpos"))[:schema.width("npcpos")]
         if f[4] in ("", "0") and r.get("rank"):
             f[4] = str(r["rank"])
             FDB_RARE_COUNTS["rank"] += 1
@@ -1407,13 +1496,14 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         names = {num(r["entry"]): str(r.get("name") or "") for r in rows_as_dicts(data["item_template"])}
         for iid, rec in gear.items():
             if str(iid) not in snap["items"] and names.get(iid):
-                f = (rec.split("|") + [""] * 16)[:16]
+                f = (rec.split("|") + [""] * schema.width("gear"))[:schema.width("gear")]
                 f[15] = names[iid].replace("|", "/")
                 gear[iid] = "|".join(f)
         unob = set(unobtainable_ids(data)) | set(extra)
         classic["unobtainable"] = pack_ids(sorted(unob))
         snap_build = snap.get("build", "?")
     cooking, recipes = cooking_records(data), recipe_records(data)
+    untame = untame_records(data, tame)
     fdb_counts = None
     if fdb and snap_build and fdb.get("recipes"):  # Forever's profession table over Classic's (with the Forever build)
         fdb_counts = fdb_recipes(fdb, data, client, cooking, recipes, snap_build)
@@ -1442,10 +1532,19 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         fdb_rares(places, fdb, snap_build or "1.60.1.70959")
         print(f"ForeverDB's rares: {FDB_RARE_COUNTS}")
         families = fdb_pets(tame, places, fdb, snap_build or "1.60.1.70959")
+        mods = family_mods(data)
+        for fam, rec in families.items():
+            f = (rec.split("|") + [""] * schema.width("petfamily"))[:schema.width("petfamily")]
+            f[3] = family_spec(fam, mods.get(fam))
+            f[4] = ",".join(fmt_mod(v) for v in mods[fam]) if fam in mods else ""
+            families[fam] = "|".join(f).rstrip("|")
         camp = fdb_camp(fdb, client)
         favor, crates = fdb_favor(fdb, client)
         print(f"ForeverDB's camp crafts: {len(camp)}, Merchant's Favor: {len(favor) - 1} vendors, {len(crates)} crates")
         print(f"ForeverDB's pets: {FDB_PET_COUNTS}")
+    taught = tame_teaches(data, tame)
+    untame = {k: v for k, v in untame.items() if k not in tame}  # (ForeverDB's beasts joined tame)
+    print(f"Pets: {taught} beasts with abilities on tame (CreatureSpellData {PET_SPELL_BUILD}), {len(untame)} untameable")
     name = "ACHIEVED_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -1460,7 +1559,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -1474,59 +1573,45 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines = ["-- Generated by tools/achieved_build_items.py from CMaNGOS classic-db"
              + (f" and Forever's server values (client {snap_build}, data/forever_items.json)" if snap_build else ""),
              f"-- (https://github.com/cmangos/classic-db, commit {commit}). GPL-3.0, see LICENSE.md. Don't edit; rebuild.",
-             'ACHIEVED:AddData("gear", {', "\tformat = 1,",
-             '\tfields = { "class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", '
-             '"bonding:n", "set:n", "armor:n", "dps:n", "speed:n", "stats:s", "forever:b", "name:s" },', "\trecords = {"]
+             *schema.head("gear")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("itemsrc", {', "\tformat = 1,",
-              '\tfields = { "drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", '
-              '"containers:s", "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("itemsrc")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(sources.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("classic", {', "\tformat = 1,", '\tfields = { "none:s" },', "\trecords = {},",
+    lines += ["\t},", "})", 'ACHIEVED:AddData("classic", {', "\tformat = 1,", schema.fields_line("classic"), "\trecords = {},",
               "\tindexes = { ids = {"]
     lines += [f"\t\t{kind} = {q(v)}," for kind, v in classic.items()]
-    lines += ["\t} },", "})", 'ACHIEVED:AddData("tame", {', "\tformat = 1,",
-              '\tfields = { "family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n" },', "\trecords = {"]
+    lines += ["\t} },", "})", *schema.head("tame")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(tame.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("cooking", {', "\tformat = 1,",
-              '\tfields = { "item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s", '
-              '"yellow:n", "green:n", "grey:n" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("cooking")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("recipe", {', "\tformat = 1,",
-              '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
-              '"focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("recipe")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("npcpos", {', "\tformat = 1,", '\tfields = { "name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s", "respawn:s" },',
-              "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("npcpos")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("trainer", {', "\tformat = 1,", '\tfields = { "npcs:s" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("trainer")]
     lines += [f"\t\t[{k}] = {q(','.join(str(n) for n in sorted(v)))}," for k, v in sorted(trainers.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("petfamily", {', "\tformat = 1,",
-              '\tfields = { "name:s", "diet:s", "abilities:s" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("petfamily")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(families.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("collect", {', "\tformat = 1,",
-              '\tfields = { "kind:s", "item:n", "source:s", "why:s" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("collect")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(collect.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("titlehow", {', "\tformat = 1,",
-              '\tfields = { "name:s", "how:s" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("titlehow")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(titles.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("camp", {', "\tformat = 1,",
-              '\tfields = { "skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n", '
-              '"focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n", "tier:n", "fx:s", "kit:n" },',
-              "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("camp")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(camp.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("favor", {', "\tformat = 1,",
-              '\tfields = { "name:s", "side:s", "prof:n", "items:s" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("favor")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(favor.items())]
-    lines += ["\t},", "})", 'ACHIEVED:AddData("favorcrate", {', "\tformat = 1,",
-              '\tfields = { "favor:n", "fill:s", "level:n" },', "\trecords = {"]
+    lines += ["\t},", "})", *schema.head("favorcrate")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(crates.items())]
+    lines += ["\t},", "})", *schema.head("untame")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(untame.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
-    for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py"):
-        shutil.copy2(script, tools / script.name)
+    for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py",
+                   HERE / "achieved_schema.py", PET_SPELL_DATA):
+        if script.exists():
+            shutil.copy2(script, tools / script.name)
     if forever:
         (folder / "tools").mkdir(exist_ok=True)
         shutil.copy2(forever, folder / "tools" / forever.name)

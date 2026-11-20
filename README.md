@@ -40,6 +40,15 @@ The same cache says which items the server has **no row** for: 989 Classic items
 Naxxramas pieces, some recipes) on 2026-11-18. They ship as the `notserved` set; ACHIEVED lists them as "Not in the
 game yet", and a later rebuild takes them off when the server starts answering for them.
 
+Hunter pets (since 2026-11-20): each family's stat modifiers (health, armor, damage) come from classic-db's
+`pet_familystats`; the build reads them by position, as the table's column names swap armor and damage. The family's
+role (offense, general, defense) follows from them: damage +5 % or more is offense, more health or +10 % armor is
+defense, the rest general (Core Hound and Fox, new in Forever, have no Classic values: offense and general). What a
+beast knows when tamed (`tame` field `teaches`) is classic-db's `PetSpellDataId` looked up in the client's
+CreatureSpellData table; Forever's client no longer has it, so Classic Era's (client 1.15.9.70576, wago.tools' CSV
+export, `tools/classic_creaturespelldata.csv`) stands in. Beasts of a hunter family that can't be tamed and live in the
+world are the `untame` list.
+
 ## License
 
 GPL-3.0, like its source (see `LICENSE.md`). ACHIEVED itself is MIT and a separate addon; this one only hands its data

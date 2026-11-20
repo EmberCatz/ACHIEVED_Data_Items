@@ -765,6 +765,58 @@ def tame_teaches(data, tame: dict, path: pathlib.Path = PET_SPELL_DATA) -> int:
     return n
 
 
+# Forever's Beast Training from AllTheThings (2026-11-20, the user found Mystmane missing: beasts new in Forever that
+# neither classic-db nor ForeverDB's pet list has): achieved_att_read's "beasts", ATT's family names -> family ids
+ATT_FAMILY = {"Wolf": 1, "Cat": 2, "Spider": 3, "Bear": 4, "Boar": 5, "Crocolisk": 6, "Carrion Bird": 7, "Crab": 8,
+              "Gorilla": 9, "Raptor": 11, "Tallstrider": 12, "Scorpid": 20, "Turtle": 21, "Bat": 24, "Hyena": 25,
+              "Owl": 26, "Bird of Prey": 26, "Wind Serpent": 27, "Core Hound": 312, "Fox": 319}
+
+
+def zone_ids(build: str) -> dict:
+    """{zone name: uiMap id} of the client's zone maps (UiMap Type 3; the lowest id when a name repeats)"""
+    import achieved_dbcache as dbcache
+    out = {}
+    try:
+        rows = dbcache.shipped("UiMap", build)
+    except Exception as e:  # noqa: BLE001 (no cached tables: beasts keep no zone)
+        print(f"No UiMap table for {build} ({e}): ATT's beasts get no zone", file=sys.stderr)
+        return out
+    for key, r in sorted(rows.items(), key=lambda kv: num(kv[0])):
+        if str(r.get("Type")) == "3" and r.get("Name_lang"):
+            out.setdefault(r["Name_lang"], num(key))
+    return out
+
+
+def att_beasts(tame: dict, places: dict, att: dict | None, zones: dict | None = None) -> dict:
+    """In place: a beast ATT lists that `tame` lacks joins it (family|lo|hi|rank|name; the rank from npcpos when it
+    has one), every beast ATT lists gets `teaches` from ATT (Forever's abilities, over Classic's CreatureSpellData) and
+    `zone` (ATT's zone name -> uiMap via `zones`; its first when it names several), the place of a beast without a
+    known spawn; returns counts."""
+    counts = {"added": 0, "teaches": 0, "zone": 0, "family?": 0}
+    width = schema.width("tame")
+    for npc, b in sorted((int(k), v) for k, v in ((att or {}).get("beasts") or {}).items()):
+        family = ATT_FAMILY.get(b.get("family"))
+        if not family:
+            counts["family?"] += 1
+            continue
+        if npc not in tame:
+            rank = (places[npc].split("|") + [""] * 5)[4] if npc in places else ""
+            lo, hi = (b.get("levels") or [0, 0])[:2]
+            tame[npc] = "|".join([str(family), str(lo or ""), str(hi or lo or ""), rank or "0",
+                                  str(b.get("name") or "").replace("|", "/")])
+            counts["added"] += 1
+        fields = (tame[npc].split("|") + [""] * width)[:width]
+        if b.get("teaches"):
+            fields[6] = ",".join(str(s) for s in b["teaches"])
+            counts["teaches"] += 1
+        zone = (zones or {}).get(str(b.get("zone") or "").split(" / ")[0].strip())
+        if zone:
+            fields[7] = str(zone)
+            counts["zone"] += 1
+        tame[npc] = "|".join(fields).rstrip("|")
+    return counts
+
+
 # A family's role (2026-11-20, the Hunter pets page's Specialization): Forever has no pet talent trees; the grouping
 # follows the family's stat modifiers (classic-db pet_familystats): damage +5 % or more = offense, more health or armor
 # +10 % = defense, else general. That reproduces the usual Offense / General / Defense split of the 17 Classic families;
@@ -1543,8 +1595,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         print(f"ForeverDB's camp crafts: {len(camp)}, Merchant's Favor: {len(favor) - 1} vendors, {len(crates)} crates")
         print(f"ForeverDB's pets: {FDB_PET_COUNTS}")
     taught = tame_teaches(data, tame)
-    untame = {k: v for k, v in untame.items() if k not in tame}  # (ForeverDB's beasts joined tame)
-    print(f"Pets: {taught} beasts with abilities on tame (CreatureSpellData {PET_SPELL_BUILD}), {len(untame)} untameable")
+    from_att = att_beasts(tame, places, att, zone_ids(ZONE_BUILD) if att else None)  # (after Classic's: ATT's win)
+    untame = {k: v for k, v in untame.items() if k not in tame}  # (ForeverDB's and ATT's beasts joined tame)
+    print(f"Pets: {taught} beasts with abilities on tame (CreatureSpellData {PET_SPELL_BUILD}), ATT's Beast Training "
+          f"{from_att}, {len(untame)} untameable")
     name = "ACHIEVED_Data_Items"
     folder = out_dir / name
     folder.mkdir(parents=True, exist_ok=True)

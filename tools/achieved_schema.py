@@ -20,7 +20,7 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     "itemsrc": ("drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", "containers:s",
                 "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s"),
     "classic": ("none:s",),  # records empty: the id lists sit in its `ids` index
-    "tame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n", "teaches:s"),
+    "tame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n", "teaches:s", "zone:n"),
     "cooking": ("item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s",
                 "yellow:n", "green:n", "grey:n"),
     "recipe": ("skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n",

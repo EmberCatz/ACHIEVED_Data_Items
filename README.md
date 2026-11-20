@@ -47,7 +47,11 @@ defense, the rest general (Core Hound and Fox, new in Forever, have no Classic v
 beast knows when tamed (`tame` field `teaches`) is classic-db's `PetSpellDataId` looked up in the client's
 CreatureSpellData table; Forever's client no longer has it, so Classic Era's (client 1.15.9.70576, wago.tools' CSV
 export, `tools/classic_creaturespelldata.csv`) stands in. Beasts of a hunter family that can't be tamed and live in the
-world are the `untame` list.
+world are the `untame` list. Forever's own tameable beasts and what each teaches come from AllTheThings' Forever
+Beast Training file (`tools/achieved_att_read.py`, `beasts` in `tools/att_forever.json`, MIT): beasts neither
+classic-db nor ForeverDB lists join `tame` (20 on 2026-11-20, e.g. Mystmane), ATT's abilities replace Classic's for
+every beast it lists, and its zone name, matched to the client's UiMap table, is the `zone` of a beast without
+spawn coordinates.
 
 ## License
 

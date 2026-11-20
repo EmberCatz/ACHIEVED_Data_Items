@@ -16,6 +16,7 @@ node, so the tree can be walked without ATT's parser. We read data only, no ATT 
 Writes data/att_forever.json: {"commit", "license", "quests": {id: {giver, coords, level, races, pre, map,
 maps (every map it sits in, outer first), inst (an instance's Map id), cat (see category()), preNum (pre is "any N of")}},
 "vendors": {npc: [items]}, "drops": {npc: [items]}, "rewards": {quest: [items]}, "npcs": {npc: [x, y, map]}, "names": {npc: [name, title]},
+"beasts": {npc: {name, family, levels, zone, teaches: [the spells of the ability ranks it teaches]}} (Beast Training),
 "failed": [files that didn't run]}. Every record in it is ATT's (MIT; the notice ships with anything built from it).
 """
 import json
@@ -306,11 +307,37 @@ def names(att: pathlib.Path) -> dict:
     return out
 
 
+# Forever's Beast Training (2026-11-20, the Hunter pets page: Forever's tameable beasts and what each teaches): ATT lists,
+# per ability rank (the spell that teaches it), every creature that knows it, commented "Name (Family, levels, Zone)"
+BEAST_FILE = pathlib.Path("character") / "hunter" / "beast training.lua"
+RANK = re.compile(r"recipeID = (\d+),\s*--[^\n]*\[Rank \d+\]")
+BEAST = re.compile(r"(\d+),\s*-- (.*?) \(([^,()]+), (\d+)(?:-(\d+))?, ([^)]*)\)")
+
+
+def beasts(att: pathlib.Path) -> dict:
+    """{npc: {"name", "family" (ATT's English name), "levels": [lo, hi], "zone", "teaches": [spell, ...]}}"""
+    path = att / ".contrib" / ".db" / "forever" / BEAST_FILE
+    if not path.exists():
+        return {}
+    out = {}
+    for block in re.split(r"\n\t\t\{\n", path.read_text(encoding="utf-8", errors="replace")):
+        m = RANK.search(block)
+        if not m:
+            continue
+        for npc, name, family, lo, hi, zone in BEAST.findall(block):
+            b = out.setdefault(int(npc), {"name": name.strip(), "family": family.strip(),
+                                          "levels": [int(lo), int(hi or lo)], "zone": zone.strip(), "teaches": []})
+            if int(m.group(1)) not in b["teaches"]:
+                b["teaches"].append(int(m.group(1)))
+    return out
+
+
 def read(att: pathlib.Path, commit: str) -> tuple[dict, dict, dict]:
     """(the att_forever.json object, the walked data, collect's result) for a checkout; the watcher uses it too"""
     got = collect(att)
     data = walk(got["lua"], got["roots"])
     data["names"] = names(att)
+    data["beasts"] = beasts(att)
     out = {"commit": commit, "license": "MIT, (c) AllTheThings WoW Addon, https://github.com/ATTWoWAddon/AllTheThings",
            "failed": got["failed"], **{k: {str(i): v for i, v in sorted(d.items())} for k, d in data.items()}}
     return out, data, got

@@ -1428,8 +1428,14 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     families, collect, titles, camp, favor, crates = {}, {}, {}, {}, {}, {}
     if fdb:  # (PLAN.md F6: mounts' and pets' Forever sources, how to earn a title)
         coll = fdb.get("collections") or {}
+        titles_file = HERE / "data" / "forever_quests.json"  # (ForeverDB 0.67.1 names one source "Quest #94971")
+        quest_titles = json.loads(titles_file.read_text(encoding="utf-8")).get("titles", {}) if titles_file.exists() else {}
+
+        def quest_title(m):
+            return quest_titles.get(m.group(1)) or m.group(0)
         for kind, key in (("m", "mounts"), ("p", "pets")):
             for spell, (item, source, why) in (coll.get(key) or {}).items():
+                source = re.sub(r"(?<=~)Quest #(\d+)(?=~)", quest_title, source)
                 collect[int(spell)] = "|".join([kind, str(item or ""), source.replace("|", "/"), why.replace("|", "/")])
         for i, (name, how) in enumerate(sorted((coll.get("titles") or {}).items()), 1):
             titles[i] = name.replace("|", "/") + "|" + how.replace("|", "/")

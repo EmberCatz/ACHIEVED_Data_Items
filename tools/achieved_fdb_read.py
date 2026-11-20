@@ -87,6 +87,13 @@ def num(v: str):
     return int(v) if re.match(r"^\d+$", v or "") else None
 
 
+def real_name(name) -> str:
+    """ForeverDB's stand-in for an NPC it has no name for ("NPC 251978", 0.67.1) -> "": the addon then shows #id and
+    asks the client"""
+    name = str(name or "")
+    return "" if re.fullmatch(r"NPC \d+", name) else name
+
+
 def read(folder: pathlib.Path) -> dict:
     lua = lua51.LuaRuntime(unpack_returned_tuples=True, register_eval=False)
     lua.execute(SANDBOX)
@@ -102,11 +109,12 @@ def read(folder: pathlib.Path) -> dict:
         f = (str(v).split("|") + [""] * 11)[:11]
         quests[int(k)] = {"title": f[0], "level": num(f[1]), "minLevel": num(f[2]), "objective": f[3],
                           "starts": ref(f[4]), "ends": ref(f[5]), "seen": num(f[6]) or 0, "new": f[7] == "1"}
-    names = {int(k): str(v) for k, v in ns.qfNpcNames.items()}
+    names = {int(k): real_name(v) for k, v in ns.qfNpcNames.items() if real_name(v)}
     vendors = {}
     for k, v in ns.npcs.items():
         row = [v[i] for i in range(1, 8)]  # name, title, map, x, y, side, seen in Forever
         if row[6] == 1:
+            row[0] = real_name(row[0])
             vendors[int(k)] = row[:6]
     # drop counts its players measured on bosses (Loot.lua: "item:pct:src[:h[:kills[:seen]]]", src f = seen in
     # Forever, kills = looted kills it was measured over): {npc: {item: [drops, kills]}}; bosses without a creature id

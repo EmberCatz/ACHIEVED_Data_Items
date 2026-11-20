@@ -51,7 +51,10 @@ world are the `untame` list. Forever's own tameable beasts and what each teaches
 Beast Training file (`tools/achieved_att_read.py`, `beasts` in `tools/att_forever.json`, MIT): beasts neither
 classic-db nor ForeverDB lists join `tame` (20 on 2026-11-20, e.g. Mystmane), ATT's abilities replace Classic's for
 every beast it lists, and its zone name, matched to the client's UiMap table, is the `zone` of a beast without
-spawn coordinates.
+spawn coordinates. Last, the game's own word: the client's creature cache (`creaturecache.wdb`, read by
+`tools/achieved_wdb.py` into `tools/forever_creatures.json`) holds the server's answer for every creature the
+client met, with a tameable flag; a tameable beast of a hunter family no other source lists joins `tame` (3 on
+2026-11-20), with ForeverDB's creature levels where npcpos has none.
 
 ## License
 

@@ -50,6 +50,7 @@ Output (two data domains in one Data.lua, format 1, fields joined by "|", empty 
                     quality. Cooking's records got focus and tools the same day.
 """
 import pathlib
+import json
 import re
 import shutil
 import sys
@@ -770,6 +771,37 @@ def tame_teaches(data, tame: dict, path: pathlib.Path = PET_SPELL_DATA) -> int:
 ATT_FAMILY = {"Wolf": 1, "Cat": 2, "Spider": 3, "Bear": 4, "Boar": 5, "Crocolisk": 6, "Carrion Bird": 7, "Crab": 8,
               "Gorilla": 9, "Raptor": 11, "Tallstrider": 12, "Scorpid": 20, "Turtle": 21, "Bat": 24, "Hyena": 25,
               "Owl": 26, "Bird of Prey": 26, "Wind Serpent": 27, "Core Hound": 312, "Fox": 319}
+
+
+# Forever's own word on a creature (2026-11-20): the client's creature cache, read by achieved_wdb.py, holds the
+# server's CreatureTypeFlags for every creature the player met; bit 0 = a hunter can tame it
+CREATURES = HERE / "data" / "forever_creatures.json"
+CACHE_RANK = {0: "0", 1: "1", 2: "2", 3: "3", 4: "4"}  # classification = classic-db's rank numbers
+NOT_A_BEAST = re.compile(r"\bhunter pet\b", re.I)  # ("Generic Hunter Pet": the server's template, nothing to tame)
+
+
+def cache_beasts(tame: dict, places: dict, cache: dict | None, levels: dict | None = None) -> dict:
+    """In place: a creature the cache calls tameable, of a hunter family, that `tame` lacks joins it
+    (family|lo|hi|rank|name; levels from npcpos, else ForeverDB's creature levels). Beasts in `tame` the cache says
+    can't be tamed are only counted (reported by the build). Returns counts."""
+    counts = {"added": 0, "confirmed": 0, "notTameable": 0}
+    for key, (name, tameable, _type, family, rank) in sorted(((cache or {}).get("creatures") or {}).items(),
+                                                             key=lambda kv: int(kv[0])):
+        npc = int(key)
+        if npc in tame:
+            counts["confirmed" if tameable else "notTameable"] += 1
+            continue
+        if not tameable or family not in HUNTER_FAMILIES or NOT_A_BEAST.search(name) or NOT_REAL.search(name):
+            continue
+        lo = hi = ""
+        if npc in places:
+            lv = (places[npc].split("|") + [""] * 6)[5]
+            lo, _, hi = lv.partition("-")
+        if not lo and str(npc) in (levels or {}):
+            lo, hi = (str(v) for v in levels[str(npc)][:2])
+        tame[npc] = "|".join([str(family), lo, hi or lo, CACHE_RANK.get(rank, "0"), name.replace("|", "/")])
+        counts["added"] += 1
+    return counts
 
 
 def zone_ids(build: str) -> dict:
@@ -1596,6 +1628,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         print(f"ForeverDB's pets: {FDB_PET_COUNTS}")
     taught = tame_teaches(data, tame)
     from_att = att_beasts(tame, places, att, zone_ids(ZONE_BUILD) if att else None)  # (after Classic's: ATT's win)
+    cache = json.loads(CREATURES.read_text(encoding="utf-8")) if forever and CREATURES.exists() else None
+    from_cache = cache_beasts(tame, places, cache, (fdb or {}).get("creatureLevels"))
+    print(f"Creature cache (achieved_wdb.py): {from_cache}")
     untame = {k: v for k, v in untame.items() if k not in tame}  # (ForeverDB's and ATT's beasts joined tame)
     print(f"Pets: {taught} beasts with abilities on tame (CreatureSpellData {PET_SPELL_BUILD}), ATT's Beast Training "
           f"{from_att}, {len(untame)} untameable")
@@ -1663,7 +1698,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py",
-                   HERE / "achieved_schema.py", PET_SPELL_DATA):
+                   HERE / "achieved_schema.py", PET_SPELL_DATA, HERE / "achieved_wdb.py",
+                   CREATURES if forever else HERE / "-"):
         if script.exists():
             shutil.copy2(script, tools / script.name)
     if forever:

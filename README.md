@@ -56,6 +56,13 @@ spawn coordinates. Last, the game's own word: the client's creature cache (`crea
 client met, with a tameable flag; a tameable beast of a hunter family no other source lists joins `tame` (3 on
 2026-11-20), with ForeverDB's creature levels where npcpos has none.
 
+Zones (since 2026-11-20, the `zone` domain, for ACHIEVED's Current Zone page): what AllTheThings lists for each zone
+and instance of Forever, one record per uiMap: its quests, vendors with their goods (ATT's shared vendor lists and PvP
+gear resolved), rares and bosses with their drops, treasures, zone drops, achievements, explorations, flight paths,
+reputations and profession trainers, each with its side, classes, required standing and whether it costs honor or
+marks (`tools/achieved_att_read.py`, `zones` in `tools/att_forever.json`, MIT; the format is in
+`tools/achieved_build_items.py`, `zone_records`). Reputation names are matched to the client's Faction table.
+
 ## License
 
 GPL-3.0, like its source (see `LICENSE.md`). ACHIEVED itself is MIT and a separate addon; this one only hands its data

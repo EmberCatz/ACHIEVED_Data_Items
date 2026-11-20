@@ -1535,6 +1535,105 @@ def fdb_favor(fdb: dict, client: dict | None) -> tuple:
     return vendors, crates
 
 
+# AllTheThings' zone tree (2026-11-20, the user's ask: Current Zone's Completion view "like All The Things": what ATT
+# lists per zone, read by achieved_att_read.zone_tree) as the `zone` domain, one record per uiMap. Every list is
+# tokens; a token is an id followed by its flags: H / A (one side only), c<mask> (these classes only, the gear
+# record's bits), f<faction>:<standing> (needs that standing with the faction, 4 neutral .. 8 exalted), p (PvP: bought
+# with honor or marks), r (a recipe's craft spell, not an item), e<encounter> (a boss: its journal encounter).
+#   quests, drops, ach, explore, fp, factions, trainers: tokens joined by ","
+#   vendors, rares, bosses, treasures, other: holders joined by ";", each "<holder token>=<item tokens joined by '.'>"
+#   (other: items under any other header; holder 0 when they sit under no creature or object)
+#   names: ATT's names of the zone's flight paths and chests (the client can't name either by id): "f<id>=<name>" and
+#   "o<id>=<name>" joined by "^"
+ZONE_BUCKETS = ("quests", "vendors", "rares", "bosses", "treasures", "drops", "other", "trainers", "ach", "explore", "fp",
+                "factions")
+ZONE_COUNTS: dict = {}
+
+
+FACTION_ALIASES = {"GNOMEREGAN": "GNOMEREGAN_EXILES"}  # ATT's constant -> the client's name
+
+
+def faction_key(name: str) -> str:
+    return re.sub(r"[^A-Z0-9]+", "_", name.upper().replace("'", "")).strip("_")
+
+
+def zone_records(att: dict | None, factions: dict) -> dict:
+    """{uiMap: record} from att_forever.json's "zones"; factions: {client faction name: id}"""
+    zones = (att or {}).get("zones") or {}
+    fp_names = ((att or {}).get("nodeNames") or {}).get("fp") or {}
+    obj_names = ((att or {}).get("nodeNames") or {}).get("o") or {}
+    by_key = {faction_key(n): i for n, i in factions.items() if n}
+    missing = set()
+
+    def faction(v):
+        if isinstance(v, int):
+            return v
+        name = str(v).removeprefix("FACTION_")
+        for k in (name, name.removeprefix("FOREVER_"), FACTION_ALIASES.get(name, "")):
+            if k in by_key:
+                return by_key[k]
+        missing.add(str(v))
+        return None
+
+    def token(e) -> str:
+        t = str(e["id"]) + e.get("side", "")
+        if e.get("cls"):
+            t += f"c{e['cls']}"
+        if e.get("rep"):
+            fac = faction(e["rep"][0])
+            if fac:
+                t += f"f{fac}:{e['rep'][1]}"
+        if e.get("pvp"):
+            t += "p"
+        if e.get("spell"):
+            t += "r"
+        if e.get("enc"):
+            t += f"e{e['enc']}"
+        return t
+
+    def holders(list_) -> str:
+        seen, out = set(), []
+        for h in list_:
+            key = (h["id"], h.get("enc"))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(token(h) + "=" + ".".join(token(i) for i in h.get("items", [])))
+        return ";".join(out)
+
+    def tokens(list_) -> str:
+        seen, out = set(), []
+        for e in list_:
+            if not isinstance(e, dict):
+                e = {"id": e}
+            if e["id"] in seen:
+                continue
+            seen.add(e["id"])
+            out.append(token(e))
+        return ",".join(out)
+
+    out = {}
+    for ui, z in zones.items():
+        f = []
+        z = dict(z)
+        if z.get("loose"):
+            z["other"] = list(z.get("other", [])) + [{"id": 0, "items": z["loose"]}]
+        z["factions"] = [dict(e, id=faction(e["id"])) for e in z.get("factions", [])]
+        z["factions"] = [e for e in z["factions"] if e["id"]]
+        for b in ZONE_BUCKETS:
+            v = z.get(b) or []
+            f.append(holders(v) if b in ("vendors", "rares", "bosses", "treasures", "other") else tokens(v))
+            ZONE_COUNTS[b] = ZONE_COUNTS.get(b, 0) + len(v)
+        named = [("f", e["id"], fp_names.get(str(e["id"]))) for e in z.get("fp", [])]
+        named += [("o", h["id"], obj_names.get(str(h["id"]))) for h in z.get("treasures", []) if h["id"]]
+        f.append("^".join(f"{k}{i}={re.sub(r'[|^=]', '/', n)}" for k, i, n in named if n))
+        if any(f):
+            out[int(ui)] = "|".join(f).rstrip("|")
+    if missing:
+        print(f"ATT's zone tree: {len(missing)} factions the client's table doesn't name: {sorted(missing)[:12]}")
+    return out
+
+
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None,
           att_file: pathlib.Path | None = None, fdb_file: pathlib.Path | None = None) -> dict:
     """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear.
@@ -1632,6 +1731,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     from_cache = cache_beasts(tame, places, cache, (fdb or {}).get("creatureLevels"))
     print(f"Creature cache (achieved_wdb.py): {from_cache}")
     untame = {k: v for k, v in untame.items() if k not in tame}  # (ForeverDB's and ATT's beasts joined tame)
+    zones = zone_records(att, factions or (faction_ids(snap_build) if snap_build and att else {}))
+    if att:
+        print(f"ATT's zone tree: {len(zones)} maps, {ZONE_COUNTS}")
     print(f"Pets: {taught} beasts with abilities on tame (CreatureSpellData {PET_SPELL_BUILD}), ATT's Beast Training "
           f"{from_att}, {len(untame)} untameable")
     name = "ACHIEVED_Data_Items"
@@ -1648,11 +1750,11 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
-           "quest rewards of Forever's items; MIT, see ATT-LICENSE.txt)\n" if att else "")
+           "quest rewards of Forever's items, the zone tree; MIT, see ATT-LICENSE.txt)\n" if att else "")
         + ("## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand, "
            "Forever's recipes, ranks, reagents and skill-up points, items' vendors, reputation rewards and drops "
            f"(ForeverDB {fdb.get('version', '?')}; GPL-3.0 with an attribution term, see FDB-NOTICE.txt and FDB-LICENSE.txt)\n"
@@ -1693,6 +1795,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(crates.items())]
     lines += ["\t},", "})", *schema.head("untame")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(untame.items())]
+    lines += ["\t},", "})", *schema.head("zone")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(zones.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"

@@ -65,7 +65,7 @@ TABLES = ("creature_template", "creature_loot_template", "reference_loot_templat
           "npc_vendor_template",
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
           "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template", "creature",
-          "creature_questrelation", "creature_involvedrelation", "pet_familystats")
+          "creature_questrelation", "creature_involvedrelation", "pet_familystats", "areatrigger_teleport")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 # A drop's own zones (2026-11-19, the user's ask: Current Zone and zone mode listed every drop of a zone's creatures,
@@ -292,6 +292,26 @@ def drop_zones(creatures, zones_of: dict) -> set:
     return {z for z, n in per.items() if n / placed >= ZONE_SHARE}
 
 
+ONLY_COUNT = [0]  # items with an `only` zone in the last build (printed)
+
+
+def only_zone(creatures, zones_of: dict, att_places: dict) -> int | None:
+    """A zone's own drop (2026-11-22, the user's ask: "zone drops" = items several creatures drop, all of them in this
+    zone): the one uiMap every creature dropping it lives in, when there are at least two creatures and each is placed
+    (a Classic spawn, else ATT's coordinates). A creature inside an instance has no zone: such an item has none."""
+    if len(creatures) < 2:
+        return None
+    found = set()
+    for c in creatures:
+        zs = zones_of.get(c) or att_places.get(c)
+        if not zs:
+            return None
+        found |= zs
+        if len(found) > 1:
+            return None
+    return next(iter(found)) if found else None
+
+
 def source_records(data, att: dict | None = None, fdb: dict | None = None, factions: dict | None = None,
                    client: dict | None = None) -> dict:
     gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: achieved_build_loot.plausible)
@@ -376,6 +396,8 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
 
     out = {}
     zones_of = creature_zones(data, zone_rects(ZONE_BUILD)) if "creature" in data else {}
+    # creatures ATT places (Forever's own, without a Classic spawn): their uiMap (2026-11-22, `only`)
+    att_places = {int(n): {c[2]} for n, c in ((att or {}).get("npcs") or {}).items() if len(c) > 2 and c[2]}
     recipe_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"]) if num(r["class"]) == 9}
     # gear (2026-11-14, the Gear page's recommendations): its vendors and its quest givers get places too
     gear_items = {num(r["entry"]) for r in rows_as_dicts(data["item_template"])
@@ -399,6 +421,10 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
                   ids(e["pickpocket"]), str(e["starts"]) if e["starts"] else "", ids(e["dropsBy"]),
                   ",".join(f"{f}:{r}" for f, r in sorted(e["rep"].items())),
                   ids(drop_zones(e["drops"], zones_of)) if e["drops"] and not e["world"] else ""]
+        only = only_zone(set(e["drops"]) | e["dropsBy"], zones_of, att_places) if not e["world"] else None
+        if only:
+            fields.append(str(only))
+            ONLY_COUNT[0] += 1
         while fields and fields[-1] == "":
             fields.pop()
         if fields:
@@ -1019,6 +1045,88 @@ def trainer_records(data) -> dict:
         skills = by_entry.get(entry, set()) | by_template.get(num(r.get("TrainerTemplateId") or 0), set())
         for line in skills:
             out.setdefault(line, set()).add(entry)
+    return out
+
+
+ERA_BUILD = "1.15.9.70576"  # Classic Era's client tables (wago.tools), as PET_SPELL_BUILD
+
+
+def entrance_records(data, att: dict | None, build: str = ZONE_BUILD) -> dict:
+    """{instance Map id: "name|uiMaps|spots"} (2026-11-22, the user's ask: Current Zone shows the instances whose
+    entrance is in the zone, Westfall -> The Deadmines; the game's GetDungeonEntrancesForMap answers nothing on Forever).
+    uiMaps: ATT's instance coordinates (its zone text's area -> the area's Map), exact. spots: classic-db's
+    areatrigger_teleport triggers on a continent, their world position from the client's AreaTrigger table
+    ("continent:x:y"); the addon places them with the game's own map lookup (Where.Place), since the zone rectangles
+    here overlap too much near entrances (Wailing Caverns fell in Durotar, Dire Maul in Mulgore).
+    Dungeons and raids only (Map.InstanceType 1, 2); names: the client's Map table (English)."""
+    import achieved_dbcache as dbcache
+    try:
+        trig, areas = dbcache.shipped("AreaTrigger", build), dbcache.shipped("AreaTable", build)
+        maps = dbcache.shipped("Map", build)
+        # Forever's table lacks most of Classic's triggers (333 rows): Classic Era's places them (same world)
+        trig = {**dbcache.shipped("AreaTrigger", ERA_BUILD), **trig}
+    except Exception as e:  # offline, not cached
+        print(f"No AreaTrigger/Map tables for {build} ({e}): no instance entrances", file=sys.stderr)
+        return {}
+
+    def get(t, k):
+        return t.get(k) or t.get(str(k))
+
+    def instance(mid):
+        m = get(maps, mid)
+        return m if m and num(m.get("InstanceType") or 0) in (1, 2) else None
+    zones, spots = {}, {}
+    cols = data.get("areatrigger_teleport", ([], []))[0]
+    for r in (rows_as_dicts(data["areatrigger_teleport"]) if cols else []):
+        target, t = num(r["target_map"]), get(trig, num(r["id"]))
+        if not t or not instance(target) or num(t["ContinentID"]) not in (0, 1):
+            continue
+        spot = f"{num(t['ContinentID'])}:{round(float(t['Pos_0']))}:{round(float(t['Pos_1']))}"
+        if spot not in spots.setdefault(target, []):
+            spots[target].append(spot)
+    for e in ((att or {}).get("entrances") or {}).values():
+        a = e.get("area") and get(areas, e["area"])
+        target = num(a["ContinentID"]) if a else 0
+        if instance(target):
+            zones.setdefault(target, set()).update(m for m in e.get("maps") or [] if m)
+    out = {}
+    for mid in sorted(set(zones) | set(spots)):
+        fields = [instance(mid)["MapName_lang"].replace("|", "/"), ",".join(str(z) for z in sorted(zones.get(mid, ()))),
+                  ";".join(spots.get(mid, []))]
+        out[mid] = "|".join(fields).rstrip("|")
+    return out
+
+
+def teach_records(data, known: set) -> dict:
+    """{trainer creature: IdSet body of the craft spells it teaches} (2026-11-22, the user's ask: Current Zone lists a
+    profession's recipes under the trainer who teaches them, the way AllTheThings does; ATT files a trainer's list by
+    its rank, classic-db has each trainer's own rows, which we take). A row's spell is the craft spell or a spell that
+    teaches it (effect 36, followed up to three steps); known: the craft spells of the recipe and cooking domains."""
+    spells = {num(r["Id"]): r for r in rows_as_dicts(data["spell_template"])}
+
+    def craft(sid, depth=0):
+        if sid in known:
+            return sid
+        s = spells.get(sid)
+        if not s or depth > 3:
+            return None
+        for i in (1, 2, 3):
+            if num(s.get(f"Effect{i}")) == LEARN and num(s.get(f"EffectTriggerSpell{i}")):
+                return craft(num(s[f"EffectTriggerSpell{i}"]), depth + 1)
+        return None
+
+    by_entry, by_template = {}, {}
+    for table, into in (("npc_trainer", by_entry), ("npc_trainer_template", by_template)):
+        for r in rows_as_dicts(data[table]):
+            c = craft(num(r["spell"]))
+            if c:
+                into.setdefault(num(r["entry"]), set()).add(c)
+    out = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        entry = num(r["Entry"])
+        s = by_entry.get(entry, set()) | by_template.get(num(r.get("TrainerTemplateId") or 0), set())
+        if s:
+            out[entry] = pack_ids(s)[2:]
     return out
 
 
@@ -1692,6 +1800,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         fdb_counts = fdb_recipes(fdb, data, client, cooking, recipes, snap_build)
         print(f"ForeverDB's recipes: {fdb_counts}")
     trainers = trainer_records(data)
+    teach = teach_records(data, {int(k) for k in recipes} | {int(k) for k in cooking})
+    print(f"Trainers' recipe lists: {len(teach)}, zone-only drops: {ONLY_COUNT[0]}")
+    entrances = entrance_records(data, att)
+    print(f"Instance entrances: {len(entrances)}")
     att_vendors = {int(n) for n in (att or {}).get("vendors", {})}
     att_names = {int(n): v[0] for n, v in (att or {}).get("names", {}).items() if int(n) in att_vendors}
     more = forever_places(att, fdb, snap_build or "1.60.1.70959") if (att or fdb) else {}
@@ -1750,7 +1862,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -1797,6 +1909,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(untame.items())]
     lines += ["\t},", "})", *schema.head("zone")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(zones.items())]
+    lines += ["\t},", "})", *schema.head("teach")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(teach.items())]
+    lines += ["\t},", "})", *schema.head("entrance")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(entrances.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"

@@ -5,10 +5,10 @@
 ## Author: EmberCatz (data: CMaNGOS classic-db contributors, AllTheThings contributors)
 ## LoadOnDemand: 1
 ## Dependencies: ACHIEVED
-## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone
+## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance
 ## X-License: GPL-3.0
 ## X-Source: https://github.com/cmangos/classic-db @ c33f90b8eeb3f8bacb53d5cbfee45075c80b416c
-## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ d82fc42488cf42f0be10d3593032c986c296beca (vendors and quest rewards of Forever's items, the zone tree; MIT, see ATT-LICENSE.txt)
+## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ 61be486e0ce7ffacc0a09aa236c5d05210417347 (vendors and quest rewards of Forever's items, the zone tree; MIT, see ATT-LICENSE.txt)
 ## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand, Forever's recipes, ranks, reagents and skill-up points, items' vendors, reputation rewards and drops (ForeverDB 0.72.0; GPL-3.0 with an attribution term, see FDB-NOTICE.txt and FDB-LICENSE.txt)
 
 Data.lua

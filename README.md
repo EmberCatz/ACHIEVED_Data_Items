@@ -63,6 +63,17 @@ reputations and profession trainers, each with its side, classes, required stand
 marks (`tools/achieved_att_read.py`, `zones` in `tools/att_forever.json`, MIT; the format is in
 `tools/achieved_build_items.py`, `zone_records`). Reputation names are matched to the client's Faction table.
 
+Since 2026-11-22, also for Current Zone:
+- `itemsrc` field `only`: the zone (uiMap) that holds every creature dropping an item, when two or more creatures
+  drop it and each has a place (a classic-db spawn in the client's zone rectangles, else AllTheThings' coordinates).
+  Current Zone lists such items as zone drops.
+- `teach`: the craft spells each profession trainer teaches, from classic-db's `npc_trainer` rows and the
+  `npc_trainer_template` its creature points to (a teaching spell is followed to the craft spell it teaches).
+- `entrance`: each dungeon's and raid's name (the client's Map table), the zones AllTheThings places its entrance in,
+  and the world positions of classic-db's `areatrigger_teleport` triggers into it (their places from the client's
+  AreaTrigger table, Forever's and Classic Era's 1.15.9.70576 from wago.tools). ACHIEVED places those positions with
+  the game's own map lookup.
+
 ## License
 
 GPL-3.0, like its source (see `LICENSE.md`). ACHIEVED itself is MIT and a separate addon; this one only hands its data

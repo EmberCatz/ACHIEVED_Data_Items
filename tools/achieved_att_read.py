@@ -129,7 +129,7 @@ def collect(att: pathlib.Path) -> dict:
 
 WALKER = r"""
 function SANDBOX_WALK(roots)
-    local seen, quests, npcs, items = {}, {}, {}, {}
+    local seen, quests, npcs, items, doors = {}, {}, {}, {}, {}
     local function num(v) if type(v) == "number" then return v end end
     local function hdr(v) if type(v) == "table" then return rawget(v, "__magic") end end
     local function copy(ctx, k, v) local c = {} for a, b in pairs(ctx) do c[a] = b end c[k] = v return c end
@@ -157,6 +157,13 @@ function SANDBOX_WALK(roots)
             local id = rawget(t, "id")
             if (f == "maproot" or f == "instanceroot") and (num(rawget(t, "arg2")) or num(id)) then ctx = push(ctx, num(rawget(t, "arg2")) or num(id)) end
             if f == "instanceroot" and num(id) then ctx = copy(ctx, "inst", id) end -- an instance's Map id
+            -- (2026-11-22) an instance's entrance: its coord's map, and the area its zone text names
+            if f == "instanceroot" and num(id) then
+                local c = rawget(t, "coord")
+                if type(c) == "table" and num(rawget(c, 3)) then
+                    doors[#doors + 1] = { id = id, area = num(rawget(t, "zoneTextAreaID")), map = rawget(c, 3) }
+                end
+            end
             if f == "root" and hdr(id) then ctx = copy(ctx, "root", hdr(id)) end
             if f == "prof" and (hdr(id) or num(id)) then ctx = copy(ctx, "prof", hdr(id) or id) end
             if f == "applyevent" and hdr(id) then ctx = copy(ctx, "event", hdr(id)) end
@@ -164,15 +171,20 @@ function SANDBOX_WALK(roots)
             if f == "n" and hdr(id) then ctx = copy(ctx, "header", hdr(id)) end
             if f == "n" and named(id) then ctx = copy(ctx, "named", named(id)) end
             -- aqd / hqd: the Alliance's and the Horde's version (givers only; their coords would pick one side's zone)
-            local side = {}
+            local side, where = {}, {}
             for _, k in ipairs({ "aqd", "hqd" }) do
                 local d = rawget(t, k)
                 if type(d) == "table" and num(rawget(d, "qg")) then side[#side + 1] = rawget(d, "qg") end
+                -- (2026-11-22) and where that giver stands: Current Zone files a quest under its giver's zone
+                local c = type(d) == "table" and rawget(d, "coord")
+                if type(c) == "table" and num(rawget(c, 3)) then where[#where + 1] = c end
             end
             if #side > 0 then ctx = copy(ctx, "sideqg", side) end
+            if #where > 0 then ctx = copy(ctx, "sidecoord", where) end
             if f == "q" and num(id) then
                 quests[#quests + 1] = { node = t, map = ctx.map, header = ctx.header, maps = ctx.maps, inst = ctx.inst,
-                    root = ctx.root, prof = ctx.prof, event = ctx.event, named = ctx.named, sideqg = ctx.sideqg }
+                    root = ctx.root, prof = ctx.prof, event = ctx.event, named = ctx.named, sideqg = ctx.sideqg,
+                    sidecoord = ctx.sidecoord }
                 ctx = copy(ctx, "quest", id) ctx.npc = nil ctx.obj = nil
             elseif f == "n" and num(id) then
                 npcs[#npcs + 1] = { node = t, map = ctx.map, header = ctx.header }
@@ -190,7 +202,7 @@ function SANDBOX_WALK(roots)
         if type(args) == "table" then for _, v in pairs(args) do visit(v, ctx) end end
     end
     visit(roots, {})
-    return quests, npcs, items
+    return quests, npcs, items, doors
 end
 """
 
@@ -253,8 +265,14 @@ def category(r, node) -> str | None:
 
 def walk(lua, roots) -> dict:
     lua.execute(WALKER)
-    q_list, n_list, i_list = lua.globals().SANDBOX_WALK(roots)
+    q_list, n_list, i_list, d_list = lua.globals().SANDBOX_WALK(roots)
     quests, vendors, drops, rewards, npcs = {}, {}, {}, {}, {}
+    # instance entrances (2026-11-22): {ATT's instance id: {"area": its zone text's area, "maps": [uiMaps]}}
+    entrances = {}
+    for d in d_list.values():
+        e = entrances.setdefault(num(d["id"]), {"area": num(d["area"]), "maps": []})
+        if num(d["map"]) and num(d["map"]) not in e["maps"]:
+            e["maps"].append(num(d["map"]))
     for r in q_list.values():
         node = r["node"]
         q = num(node["id"])
@@ -264,6 +282,10 @@ def walk(lua, roots) -> dict:
         if num(node["sourceQuestNumRequired"]):  # "any N of" the list: kept apart (our preGroup means all of them)
             rec["preNum"] = num(node["sourceQuestNumRequired"])
         rec["coords"] += [c for c in coords(node) if c not in rec["coords"]]
+        if r["sidecoord"] is not None:  # the Alliance's and the Horde's givers' places (aqd / hqd), as "giverAt"
+            at = [[round(float(c[1]), 1), round(float(c[2]), 1), num(c[3])] for c in r["sidecoord"].values()
+                  if isinstance(c[1], (int, float)) and isinstance(c[2], (int, float))]
+            rec["giverAt"] = rec.get("giverAt", []) + [c for c in at if c not in rec.get("giverAt", [])]
         if num(node["lvl"]):
             rec["level"] = num(node["lvl"])
         races = node["races"]
@@ -277,6 +299,18 @@ def walk(lua, roots) -> dict:
         cat = category(r, node)
         if cat and not rec.get("cat"):
             rec["cat"] = cat
+        # (2026-11-22, Library Books) the quest's own `maps` (where its book is found: not the maps around the node)
+        # and the item that starts it (provider { "i", id } or qs)
+        own = node["maps"]
+        if own is not None and hasattr(own, "values") and not rec.get("ownMaps"):
+            rec["ownMaps"] = [num(m) for m in own.values() if num(m)]
+        prov = node["provider"]
+        if prov is not None and hasattr(prov, "values"):
+            p = list(prov.values())
+            if len(p) > 1 and p[0] == "i" and num(p[1]):
+                rec["item"] = num(p[1])
+        if num(node["qs"]) and not rec.get("item"):
+            rec["item"] = num(node["qs"])
     for r in n_list.values():
         node = r["node"]
         for c in coords(node)[:1]:
@@ -287,7 +321,7 @@ def walk(lua, roots) -> dict:
             rewards.setdefault(num(r["quest"]), set()).add(item)
         elif num(r["npc"]):
             (vendors if r["header"] == "VENDORS" else drops).setdefault(num(r["npc"]), set()).add(item)
-    return {"quests": quests, "vendors": {k: sorted(v) for k, v in vendors.items()},
+    return {"entrances": entrances, "quests": quests, "vendors": {k: sorted(v) for k, v in vendors.items()},
             "drops": {k: sorted(v) for k, v in drops.items()}, "rewards": {k: sorted(v) for k, v in rewards.items()},
             "npcs": npcs}
 

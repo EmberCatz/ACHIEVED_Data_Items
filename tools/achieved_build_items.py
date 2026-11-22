@@ -1372,12 +1372,11 @@ def wanted_npcs(data, trainers: dict, cooking: dict, recipes: dict | None = None
             want.add(npc)
     for npcs in trainers.values():
         want |= npcs
-    reward_cols = [f"RewChoiceItemId{i}" for i in range(1, 7)] + [f"RewItemId{i}" for i in range(1, 5)]
-    recipe_quests = {num(r["entry"]) for r in rows_as_dicts(data["quest_template"])
-                     if any(num(r[c]) in recipe_items_or_gear for c in reward_cols)}
+    # every quest giver (2026-11-22; before: the givers of quests rewarding gear or recipes): Current Zone files a
+    # quest under the zone its giver stands in, placed in game (the zone rectangles here put Nesingwary's camp in
+    # Westfall)
     for r in rows_as_dicts(data["creature_questrelation"]):
-        if num(r["quest"]) in recipe_quests:
-            want.add(num(r["id"]))
+        want.add(num(r["id"]))
     return want
 
 

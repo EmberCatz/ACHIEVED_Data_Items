@@ -18,7 +18,8 @@ load-on-demand data addon: nothing loads until ACHIEVED needs it, and never in c
 
 [CMaNGOS classic-db](https://github.com/cmangos/classic-db), commit `c33f90b8eeb3f8bacb53d5cbfee45075c80b416c`
 (2026-11-07), file `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`: `item_template`, `creature_template`, the creature,
-reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor`, `quest_template`, `spell_template` and `npc_trainer`(`_template`). The two
+reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor`, `quest_template`, `spell_template`, `npc_trainer`(`_template`) and (2026-11-25: the `weapon` and `event` domains)
+`creature`, `game_event`, `game_event_creature`, `game_event_quest`. The two
 recipes every cook starts with (Charred Wolf Meat, Roasted Boar Meat) are named in the build script: they come with
 the skill in the client's own data, not the dump; so do six leatherworking starters (a profession window on Forever confirmed them).
 
@@ -73,6 +74,11 @@ Since 2026-11-22, also for Current Zone:
   and the world positions of classic-db's `areatrigger_teleport` triggers into it (their places from the client's
   AreaTrigger table, Forever's and Classic Era's 1.15.9.70576 from wago.tools). ACHIEVED places those positions with
   the game's own map lookup.
+
+Since 2026-11-24, `vendor`: what kind of vendor each NPC is (one of 15 kinds such as armor, food or profession
+supplies) and whether it repairs, for a second icon on ACHIEVED's vendor rows. The kind comes from the vendor's
+subtitle (ForeverDB's, else classic-db's `SubName`, else AllTheThings'), or from what it mostly sells when it has none;
+the repair bit is classic-db's `NpcFlags` (`tools/achieved_vendor_types.py`).
 
 ## License
 

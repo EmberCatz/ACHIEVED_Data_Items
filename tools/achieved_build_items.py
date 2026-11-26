@@ -65,7 +65,8 @@ TABLES = ("creature_template", "creature_loot_template", "reference_loot_templat
           "npc_vendor_template",
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
           "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template", "creature",
-          "creature_questrelation", "creature_involvedrelation", "pet_familystats", "areatrigger_teleport")
+          "creature_questrelation", "creature_involvedrelation", "pet_familystats", "areatrigger_teleport",
+          "game_event", "game_event_creature", "game_event_quest")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 # A drop's own zones (2026-11-19, the user's ask: Current Zone and zone mode listed every drop of a zone's creatures,
@@ -1130,6 +1131,100 @@ def teach_records(data, known: set) -> dict:
     return out
 
 
+# The weapon skills (2026-11-25, the user's ask: Current Zone and the mini list list weapon masters): the skill spells
+# a weapon master's trainer rows teach (each row's spell learns one of these, effect 36)
+WEAPON_SKILLS = {196, 197, 198, 199, 200, 201, 202, 227, 264, 266, 1180, 2567, 5011, 15590}
+
+
+def weapon_records(data) -> dict:
+    """{trainer creature: "skill:cost,..."}: the weapon skills a weapon master teaches (npc_trainer + its template;
+    skill = the weapon skill spell, cost in copper), skill ids ascending."""
+    spells = {num(r["Id"]): r for r in rows_as_dicts(data["spell_template"])}
+
+    def skill(sid):
+        if sid in WEAPON_SKILLS:
+            return sid
+        s = spells.get(sid) or {}
+        for i in (1, 2, 3):
+            t = num(s.get(f"EffectTriggerSpell{i}"))
+            if num(s.get(f"Effect{i}")) == LEARN and t in WEAPON_SKILLS:
+                return t
+        return None
+
+    by_entry, by_template = {}, {}
+    for table, into in (("npc_trainer", by_entry), ("npc_trainer_template", by_template)):
+        for r in rows_as_dicts(data[table]):
+            k = skill(num(r["spell"]))
+            if k:
+                into.setdefault(num(r["entry"]), {})[k] = num(r.get("spellcost") or 0)
+    out = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        entry = num(r["Entry"])
+        s = dict(by_template.get(num(r.get("TrainerTemplateId") or 0), {}))
+        s.update(by_entry.get(entry, {}))
+        if s:
+            out[entry] = ",".join(f"{k}:{s[k]}" for k in sorted(s))
+    return out
+
+
+# World events and holidays (2026-11-25, the user's ask: an Events category in Current Zone and the mini list, each
+# event with its quests, vendors and drops, kept out of the zone's other lists). classic-db's game_event entries,
+# grouped into the events a player knows (its several Darkmoon Faire, Scourge Invasion, AQ War Effort ... entries are
+# one each); the technical ones (day and night, bells, fishing seasons, Edge of Madness' rotation, build stages
+# before the Faire opens) stay out. Record number = the event's place in this list; key = ACHIEVED's own name for it.
+EVENTS = (
+    ("lunar", (7,)), ("love", (8,)), ("noblegarden", (9,)), ("children", (10,)), ("midsummer", (1,)),
+    ("harvest", (33,)), ("hallows", (12, 24, 25)), ("winterveil", (2, 21)), ("newyear", (6,)),
+    ("darkmoon", (4, 5)), ("fishing", (14, 15, 34)), ("calltoarms", (18, 19, 20)),
+    ("elemental", (11, 13, 38, 39)), ("scourge", (17,) + tuple(range(89, 100))),
+    ("aq", (22,) + tuple(range(120, 128)) + tuple(range(131, 136))),
+)
+# holiday quest sorts (QuestSort, the quest's ZoneOrSort below 0) -> event key
+EVENT_SORTS = {-366: "lunar", -376: "love", -1002: "children", -369: "midsummer", -1005: "harvest", -1003: "hallows",
+               -364: "darkmoon", -1006: "newyear"}
+
+
+def event_records(data) -> dict:
+    """{n: "key|npcs|quests"}: per event (EVENTS order, from 1) the creatures that spawn only during it (every spawn of
+    theirs is one of the event's game_event_creature rows) and its quests: game_event_quest's, the holiday quest sorts',
+    and the quests those creatures give. npcs/quests: IdSet bodies (no "1:")."""
+    if "game_event_creature" not in data:
+        return {}
+    group = {e: key for key, entries in EVENTS for e in entries}
+    spawns, event_guid = {}, {}
+    for r in rows_as_dicts(data["creature"]):
+        spawns.setdefault(num(r["id"]), set()).add(num(r["guid"]))
+    for r in rows_as_dicts(data["game_event_creature"]):
+        e = num(r["event"])
+        if e > 0 and e in group:
+            event_guid[num(r["guid"])] = group[e]
+    npcs = {}
+    for npc, guids in spawns.items():
+        keys = {event_guid.get(g) for g in guids}
+        if len(keys) == 1 and None not in keys:  # (every spawn is this event's)
+            npcs.setdefault(keys.pop(), set()).add(npc)
+    quests = {}
+    for r in rows_as_dicts(data["game_event_quest"]):
+        key = group.get(num(r["event"]))
+        if key:
+            quests.setdefault(key, set()).add(num(r["quest"]))
+    for r in rows_as_dicts(data["quest_template"]):
+        key = EVENT_SORTS.get(num(r.get("ZoneOrSort") or 0))
+        if key:
+            quests.setdefault(key, set()).add(num(r["entry"]))
+    npc_event = {n: key for key, s in npcs.items() for n in s}
+    for r in rows_as_dicts(data["creature_questrelation"]):
+        key = npc_event.get(num(r["id"]))
+        if key:
+            quests.setdefault(key, set()).add(num(r["quest"]))
+    out = {}
+    for i, (key, _) in enumerate(EVENTS, 1):
+        n, q = npcs.get(key, set()), quests.get(key, set())
+        if n or q:
+            out[i] = "|".join([key, pack_ids(n)[2:] if n else "", pack_ids(q)[2:] if q else ""]).rstrip("|")
+    return out
+
+
 ALLIANCE_RACES, HORDE_RACES = 77, 178  # human, dwarf, night elf, gnome / orc, undead, tauren, troll
 
 
@@ -1223,6 +1318,38 @@ def forever_places(att: dict | None, fdb: dict | None, build: str) -> dict:
 
 FDB_RARE_COUNTS = {"added": 0, "rank": 0, "respawn": 0}
 FDB_PET_COUNTS = {"tame": 0, "places": 0, "families": 0, "speed": 0}
+
+
+NON_LATIN = re.compile(r"[^\x00-\u024f\u2000-\u206f]")  # beyond Latin script and general punctuation
+
+
+def english_names(fdb: dict, data: dict, cache_file: pathlib.Path | None = None) -> dict:
+    """ForeverDB 0.76.1 ships some beasts' names in Russian (Pets.lua: 521 Lupos, 1194 Mountain Buzzard, 1225 Ol' Sooty;
+    2026-11-26), which then landed in npcpos and tame. In place: a non-Latin name in ForeverDB's `pets` or `rares` takes
+    classic-db's creature name, else the client's creature cache's (achieved_wdb.py); with neither the record is dropped.
+    Returns counts."""
+    counts = {"fixed": 0, "dropped": 0}
+    english = None
+    for section in ("pets", "rares"):
+        records = fdb.get(section) or {}
+        for npc in list(records):
+            name = (records[npc] or {}).get("name") or ""
+            if not NON_LATIN.search(name):
+                continue
+            if english is None:
+                english = {num(r["Entry"]): str(r.get("Name") or "") for r in rows_as_dicts(data["creature_template"])}
+                cache = cache_file or CREATURES
+                if cache.exists():
+                    for k, v in (json.loads(cache.read_text(encoding="utf-8")).get("creatures") or {}).items():
+                        english.setdefault(int(k), v[0] if v else "")
+            good = english.get(int(npc)) or ""
+            if good and not NON_LATIN.search(good):
+                records[npc]["name"] = good
+                counts["fixed"] += 1
+            else:
+                del records[npc]
+                counts["dropped"] += 1
+    return counts
 
 
 def fdb_pets(tame: dict, places: dict, fdb: dict | None, build: str) -> dict:
@@ -1747,7 +1874,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     fdb_file: data/fdb_forever.json (ForeverDB's addon data, GPL-3.0 + credit): where Forever's vendors stand."""
     data = read_dump(dump)
     # AllTheThings' Forever data (achieved_att_read.py, MIT; with the Forever build only): vendors' goods and quest
-    # rewards join the item sources, its vendors get their names (2026-11-18, ACHIEVED/PLAN.md step 3)
+    # rewards join the item sources, its vendors get their names (2026-11-18, ACHIEVED/docs/PLAN.md step 3)
     att = None
     if att_file:  # (the command line passes data/att_forever.json with the Forever build)
         import json
@@ -1756,7 +1883,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if fdb_file:
         import json
         fdb = json.loads(fdb_file.read_text(encoding="utf-8"))
-    factions = faction_ids(str(fdb.get("build") or "1.60.1.70959")) if fdb and forever else {}
+        print(f"ForeverDB names in English: {english_names(fdb, data)}")
+    factions =faction_ids(str(fdb.get("build") or "1.60.1.70959")) if fdb and forever else {}
     client_items = None
     if forever and forever.with_name(CLIENT.name).exists():
         import json
@@ -1803,12 +1931,19 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     print(f"Trainers' recipe lists: {len(teach)}, zone-only drops: {ONLY_COUNT[0]}")
     entrances = entrance_records(data, att)
     print(f"Instance entrances: {len(entrances)}")
+    weapons = weapon_records(data)
+    print(f"Weapon masters: {len(weapons)}")
+    events = event_records(data)
+    print(f"Events: {len(events)}")
+    from achieved_vendor_types import vendor_records
+    vendors = vendor_records(data, att, fdb, client_items)
+    print(f"Vendor kinds: {len(vendors)}")
     att_vendors = {int(n) for n in (att or {}).get("vendors", {})}
     att_names = {int(n): v[0] for n, v in (att or {}).get("names", {}).items() if int(n) in att_vendors}
     more = forever_places(att, fdb, snap_build or "1.60.1.70959") if (att or fdb) else {}
     fdb_vendors = {int(n) for npcs in ((fdb or {}).get("sold") or {}).values() for n in npcs}  # (F1: ForeverDB's vendors)
-    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | fdb_vendors | set(more), att_names,
-                        more)
+    places = npc_places(data, wanted_npcs(data, trainers, cooking, recipes) | att_vendors | fdb_vendors | set(more)
+                        | set(weapons), att_names, more)  # (+ the weapon masters, 2026-11-25)
     families, collect, titles, camp, favor, crates = {}, {}, {}, {}, {}, {}
     if fdb:  # (PLAN.md F6: mounts' and pets' Forever sources, how to earn a title)
         coll = fdb.get("collections") or {}
@@ -1861,7 +1996,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -1912,12 +2047,18 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(teach.items())]
     lines += ["\t},", "})", *schema.head("entrance")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(entrances.items())]
+    lines += ["\t},", "})", *schema.head("vendor")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(vendors.items())]
+    lines += ["\t},", "})", *schema.head("weapon")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(weapons.items())]
+    lines += ["\t},", "})", *schema.head("event")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(events.items())]
     lines += ["\t},", "})", ""]
     (folder / "Data.lua").write_text("\n".join(lines), encoding="utf-8")
     tools = folder / "tools"
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py",
-                   HERE / "achieved_schema.py", PET_SPELL_DATA, HERE / "achieved_wdb.py",
+                   HERE / "achieved_schema.py", HERE / "achieved_vendor_types.py", PET_SPELL_DATA, HERE / "achieved_wdb.py",
                    CREATURES if forever else HERE / "-"):
         if script.exists():
             shutil.copy2(script, tools / script.name)

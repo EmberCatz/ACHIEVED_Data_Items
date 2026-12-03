@@ -63,6 +63,11 @@ gear resolved), rares and bosses with their drops, treasures, zone drops, achiev
 reputations and profession trainers, each with its side, classes, required standing and whether it costs honor or
 marks (`tools/achieved_att_read.py`, `zones` in `tools/att_forever.json`, MIT; the format is in
 `tools/achieved_build_items.py`, `zone_records`). Reputation names are matched to the client's Faction table.
+Since 2026-12-03 a zone record's last field, `visits`, lists the quests given in another zone that send you to this
+one (ATT's quest `maps`; 842 over 104 maps), and the new `secret` domain holds ATT's Secrets (its `secrets` folder:
+hand-written chains such as The Dawn Waker): each secret's name, icon, ATT's text and its steps in order, each step an
+object, creature or item with its zones, the items it gives, its side and ATT's step text. The steps no longer show
+up in the zones' treasures and other lists.
 
 Since 2026-11-22, also for Current Zone:
 - `itemsrc` field `only`: the zone (uiMap) that holds every creature dropping an item, when two or more creatures

@@ -539,6 +539,23 @@ def classic_ids(data) -> dict:
 NOT_GEAR = re.compile(r"^\s*\[|^ph\b|^monster\s*-|\btest\b|\bqa\b|deprecated|unused|\bdnd\b|\bdebug\b|^zz"
                       r"|^\d+ (epic|green|blue|rare|purple|white|gr[ae]y|common|uncommon)\b", re.I)
 MAX_LEVEL = 60
+# 2026-12-03: the client renamed retired items "OLDRecruit's Belt", "(OLD)Medium Throwing Knife" (and "... DEPRECATED",
+# NOT_GEAR's): case-sensitive, so "Old Greatsword" stays gear
+RETIRED = re.compile(r"^\(?OLD(?![a-z])")
+
+
+def named_unobtainable(gear: dict, client: dict | None = None) -> set:
+    """Gear whose current name (the client's, else Classic's) says no player can have it. 2026-12-03: NOT_GEAR only
+    saw Classic's names and new items' names, so 204 rows ForeverDB's API calls retired, unused, test or Season of
+    Discovery leftovers showed in Gear: the client's renames ("OLD...", "UNUSED - ...", "... test copy") are here."""
+    out = set()
+    names = (client or {}).get("items") or {}
+    for iid, rec in gear.items():
+        f = rec.split("|")
+        name = (names.get(str(iid)) or {}).get("name") or (f[15] if len(f) > 15 else "")
+        if NOT_GEAR.search(name) or RETIRED.search(name):
+            out.add(iid)
+    return out
 
 
 def unobtainable_gear(data) -> str:
@@ -1780,6 +1797,10 @@ def fdb_favor(fdb: dict, client: dict | None) -> tuple:
 #   (other: items under any other header; holder 0 when they sit under no creature or object)
 #   names: ATT's names of the zone's flight paths and chests (the client can't name either by id): "f<id>=<name>" and
 #   "o<id>=<name>" joined by "^"
+#   visits (2026-12-03, the user: "All The Things lists more remote quests in Darkshore"): quests filed under another
+#   map and given there whose own `maps` name this one (they send you here: Business in Auberdine, Stormwind ->
+#   Darkshore). ATT's mini list shows a quest in each of those maps. Tokens as quests; events' quests and Library
+#   Books stay out (their own categories). A quest ATT places here by a coordinate is given here: the givers find it.
 ZONE_BUCKETS = ("quests", "vendors", "rares", "bosses", "treasures", "drops", "other", "trainers", "ach", "explore", "fp",
                 "factions")
 ZONE_COUNTS: dict = {}
@@ -1847,10 +1868,21 @@ def zone_records(att: dict | None, factions: dict) -> dict:
             out.append(token(e))
         return ",".join(out)
 
+    visits: dict = {}
+    for qid, q in sorted(((att or {}).get("quests") or {}).items(), key=lambda x: int(x[0])):
+        cat = q.get("cat") or ""
+        if cat.startswith("event:") or cat == "header:Library Books":
+            continue
+        here = {c[2] for c in q.get("coords") or [] if len(c) > 2 and c[2]}
+        for m in q.get("ownMaps") or []:
+            if m != q.get("map") and m not in here and m not in (q.get("maps") or []):
+                side = {"ALLIANCE_ONLY": "A", "HORDE_ONLY": "H"}.get(q.get("races") or "", "")
+                visits.setdefault(str(m), []).append(str(qid) + side)
+
     out = {}
-    for ui, z in zones.items():
+    for ui in sorted(set(zones) | set(visits), key=int):
         f = []
-        z = dict(z)
+        z = dict(zones.get(ui) or {})
         if z.get("loose"):
             z["other"] = list(z.get("other", [])) + [{"id": 0, "items": z["loose"]}]
         z["factions"] = [dict(e, id=faction(e["id"])) for e in z.get("factions", [])]
@@ -1862,10 +1894,28 @@ def zone_records(att: dict | None, factions: dict) -> dict:
         named = [("f", e["id"], fp_names.get(str(e["id"]))) for e in z.get("fp", [])]
         named += [("o", h["id"], obj_names.get(str(h["id"]))) for h in z.get("treasures", []) if h["id"]]
         f.append("^".join(f"{k}{i}={re.sub(r'[|^=]', '/', n)}" for k, i, n in named if n))
+        own = {str(e["id"] if isinstance(e, dict) else e) for e in z.get("quests", [])}
+        mine = [v for v in dict.fromkeys(visits.get(ui, [])) if v.rstrip("AH") not in own]
+        f.append(",".join(mine))
+        ZONE_COUNTS["visits"] = ZONE_COUNTS.get("visits", 0) + len(mine)
         if any(f):
             out[int(ui)] = "|".join(f).rstrip("|")
     if missing:
         print(f"ATT's zone tree: {len(missing)} factions the client's table doesn't name: {sorted(missing)[:12]}")
+    return out
+
+
+def secret_records(att: dict | None) -> dict:
+    """{n: record} for the `secret` domain from att_forever.json's "secrets" (achieved_att_read.secrets, 2026-12-03:
+    Current Zone's and the mini list's Secrets). Text loses the separators it would break (| ^ ~)."""
+    def clean(s) -> str:
+        return re.sub(r"[|^~\r\n]+", " ", str(s or "")).strip()
+    out = {}
+    for n, s in ((att or {}).get("secrets") or {}).items():
+        steps = "^".join("~".join((f"{st['k']}{st['id']}", ",".join(str(z) for z in st["zones"]),
+                                   ",".join(str(i) for i in st["items"]), st.get("side") or "", clean(st.get("name")),
+                                   clean(st.get("desc")))) for st in s["steps"])
+        out[int(n)] = "|".join((clean(s["name"]), str(s.get("icon") or ""), clean(s.get("desc")), steps))
     return out
 
 
@@ -1919,13 +1969,24 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
                 f = (rec.split("|") + [""] * schema.width("gear"))[:schema.width("gear")]
                 f[15] = names[iid].replace("|", "/")
                 gear[iid] = "|".join(f)
-        unob = set(unobtainable_ids(data)) | set(extra)
+        unob = set(unobtainable_ids(data)) | set(extra) | named_unobtainable(gear, client)
         classic["unobtainable"] = pack_ids(sorted(unob))
         snap_build = snap.get("build", "?")
     api_counts = None
     if fdbapi and fdbapi.get("items"):  # (2026-11-28) ForeverDB's API: gear the client lacks, stats for bare rows
         import achieved_fdbapi_merge as fm
-        api_counts = fm.gear_merge(gear, fdbapi["items"], schema.width("gear"), client_codes, NOT_GEAR, MAX_LEVEL)
+        api_ids = set()
+        api_counts = fm.gear_merge(gear, fdbapi["items"], schema.width("gear"), client_codes, NOT_GEAR, MAX_LEVEL,
+                                   api_ids)
+        if api_ids:  # (2026-12-03) the rows ForeverDB's API made or filled: Gear's Data section credits it there
+            classic["fdbapi"] = pack_ids(sorted(api_ids))
+        # its availability warnings (Season of Discovery leftovers, retired names, the beta send-off's loot): only in
+        # --fdbapi builds, which stay out of the data addons while SHIP_OK is off (2026-12-03)
+        if forever:
+            flagged = fm.speculative(fdbapi["items"]) & set(gear)
+            unob |= flagged
+            classic["unobtainable"] = pack_ids(sorted(unob))
+            api_counts["unobtainable"] = len(flagged)
         print(f"ForeverDB API {fdbapi['build']}: {api_counts}")
     cooking, recipes = cooking_records(data), recipe_records(data)
     untame = untame_records(data, tame)
@@ -1985,6 +2046,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     print(f"Creature cache (achieved_wdb.py): {from_cache}")
     untame = {k: v for k, v in untame.items() if k not in tame}  # (ForeverDB's and ATT's beasts joined tame)
     zones = zone_records(att, factions or (faction_ids(snap_build) if snap_build and att else {}))
+    secrets = secret_records(att)
     if att:
         print(f"ATT's zone tree: {len(zones)} maps, {ZONE_COUNTS}")
     print(f"Pets: {taught} beasts with abilities on tame (CreatureSpellData {PET_SPELL_BUILD}), ATT's Beast Training "
@@ -2003,7 +2065,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            "## Author: EmberCatz (data: CMaNGOS classic-db contributors)\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -2062,6 +2124,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(weapons.items())]
     lines += ["\t},", "})", *schema.head("event")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(events.items())]
+    lines += ["\t},", "})", *schema.head("secret")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(secrets.items())]
     lines += ["\t},", "})", ""]
     if api_counts:
         import achieved_fdbapi_merge as fm

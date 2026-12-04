@@ -239,7 +239,7 @@ def faction_ids(build: str) -> dict:
 
 def fdb_counts() -> dict:
     return {"vendors": 0, "rep": 0, "drops": 0, "dropsBy": 0, "containers": 0, "objects": 0, "ambiguous": 0,
-            "unknown": 0, "rareDrops": 0}
+            "unknown": 0, "rareDrops": 0, "bossLoot": 0}
 
 
 FDB_SOURCE_COUNTS = fdb_counts()  # what ForeverDB's item facts added on the last build (printed by build())
@@ -441,7 +441,9 @@ def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: d
     - a drop it names (its likeliest source, by name) where we list no drop at all: the name matched to a creature
       (classic-db's, ATT's and ForeverDB's names; only when the name means one creature), with ForeverDB's chance
       when it has one, else as "chance unknown" (dropsBy); a name that is no creature: a container item (the client's
-      item names: Lockboxes, Box of Supplies ...) or a chest with ForeverDB's chance. Ambiguous names stay out."""
+      item names: Lockboxes, Box of Supplies ...) or a chest with ForeverDB's chance. Ambiguous names stay out.
+    - a name that is neither (ForeverDB's "a creature in Forever"; 2026-12-04: 0.84.0 relabelled 262889 so and its only
+      source went): the creatures ForeverDB's boss counts (Loot.lua, `loot`) saw drop it, as "chance unknown"."""
     counts = FDB_SOURCE_COUNTS
     counts.update(fdb_counts())
     if not fdb:
@@ -472,6 +474,10 @@ def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: d
             elif int(npc) not in e["dropsBy"]:
                 e["dropsBy"].add(int(npc))
                 counts["rareDrops"] += 1
+    counted_by = {}  # item -> the creatures ForeverDB's boss counts saw drop it
+    for npc, items in (fdb.get("loot") or {}).items():
+        for it in items:
+            counted_by.setdefault(int(it), set()).add(int(npc))
     item_names, object_names = {}, {}
     for r in rows_as_dicts(data["item_template"]):
         item_names.setdefault(str(r.get("name") or ""), set()).add(num(r["entry"]))
@@ -496,6 +502,10 @@ def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: d
         if have and (have["drops"] or have["dropsBy"] or have["world"]):
             continue
         ids = by_name.get(drop[0], set())
+        if not ids and counted_by.get(item):  # (no creature by that name: the ones its boss counts saw drop it)
+            entry(item)["dropsBy"].update(counted_by[item])
+            counts["bossLoot"] += 1
+            continue
         if not ids:  # not a creature: a container item (Lockbox, Box of Supplies ...) or a chest by its name
             box, chest = item_names.get(drop[0], set()), object_names.get(drop[0], set())
             if len(box) == 1:

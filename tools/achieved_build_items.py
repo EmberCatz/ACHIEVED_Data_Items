@@ -1114,8 +1114,9 @@ def entrance_records(data, att: dict | None, build: str = ZONE_BUILD) -> dict:
         if spot not in spots.setdefault(target, []):
             spots[target].append(spot)
     for e in ((att or {}).get("entrances") or {}).values():
-        a = e.get("area") and get(areas, e["area"])
-        target = num(a["ContinentID"]) if a else 0
+        # "areas" since 2026-12-08 (ATT's zoneTextAreaIDs: the zone's own area and the instance's), "area" before
+        found = [get(areas, x) for x in (e.get("areas") or [e.get("area")]) if x]
+        target = next((num(a["ContinentID"]) for a in found if a and instance(num(a["ContinentID"]))), 0)
         if instance(target):
             zones.setdefault(target, set()).update(m for m in e.get("maps") or [] if m)
     out = {}

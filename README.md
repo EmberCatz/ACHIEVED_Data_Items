@@ -80,6 +80,15 @@ Since 2026-11-22, also for Current Zone:
   AreaTrigger table, Forever's and Classic Era's 1.15.9.70576 from wago.tools). ACHIEVED places those positions with
   the game's own map lookup.
 
+Since 2026-12-08:
+- `grimoire`: each warlock Grimoire (61) with the spell it teaches, the demon that learns it (imp, voidwalker,
+  succubus, felhunter; `warlock` for the two that teach the warlock itself, Inferno and Ritual of Doom), the spell's
+  name and rank: the item's use spell in `spell_template` followed to the spell it learns (effect 36).
+- `trainspell`: what trainers teach besides recipes and weapon skills (1,409 spells: class spells, poisons, profession
+  ranks, riding, beast training), each with the trainer kind (classic-db's `TrainerType`), the trainer's class, the
+  skill line and level a row needs, name, rank and every trainer teaching it. ACHIEVED doesn't count these as
+  collectibles (the user's call); the data is there for other uses.
+
 Since 2026-11-24, `vendor`: what kind of vendor each NPC is (one of 15 kinds such as armor, food or profession
 supplies) and whether it repairs, for a second icon on ACHIEVED's vendor rows. The kind comes from the vendor's
 subtitle (ForeverDB's, else classic-db's `SubName`, else AllTheThings'), or from what it mostly sells when it has none;

@@ -1196,6 +1196,89 @@ def weapon_records(data) -> dict:
     return out
 
 
+# Warlock Grimoires (2026-12-08, the user's ask: Stormwind's mini list missed the 59 Grimoires AllTheThings lists).
+# Each one's use spell learns (effect 36) a demon's spell; its name says which demon. Two teach the warlock a spell of
+# its own (Inferno, Ritual of Doom): demon "warlock". Collected: the demon knows it (ACHIEVED reads the demon's
+# spellbook while it is summoned) or the warlock does.
+GRIMOIRE_DEMON = {
+    "Firebolt": "imp", "Blood Pact": "imp", "Fire Shield": "imp", "Phase Shift": "imp",
+    "Torment": "voidwalker", "Sacrifice": "voidwalker", "Consume Shadows": "voidwalker", "Suffering": "voidwalker",
+    "Lash of Pain": "succubus", "Seduction": "succubus", "Soothing Kiss": "succubus", "Lesser Invisibility": "succubus",
+    "Devour Magic": "felhunter", "Spell Lock": "felhunter", "Tainted Blood": "felhunter", "Paranoia": "felhunter",
+    "Inferno": "warlock", "Ritual of Doom": "warlock",
+}
+
+
+def grimoire_records(data) -> dict:
+    """{Grimoire item: "spell|demon|name|rank"}: the spell it teaches, the demon that learns it (imp, voidwalker,
+    succubus, felhunter; warlock = the warlock's own), the spell's name and rank number (0 without one)."""
+    spells = {num(r["Id"]): r for r in rows_as_dicts(data["spell_template"])}
+    out = {}
+    for r in rows_as_dicts(data["item_template"]):
+        if num(r["class"]) != 9 or not str(r["name"]).startswith("Grimoire"):
+            continue
+        use = spells.get(num(r["spellid_1"])) or {}
+        taught = next((num(use.get(f"EffectTriggerSpell{i}")) for i in (1, 2, 3)
+                       if num(use.get(f"Effect{i}")) == LEARN and num(use.get(f"EffectTriggerSpell{i}"))), 0)
+        t = spells.get(taught) or {}
+        name = str(t.get("SpellName") or "")
+        demon = GRIMOIRE_DEMON.get(name)
+        if not demon:
+            continue
+        m = re.match(r"Rank (\d+)", str(t.get("Rank1") or ""))
+        out[num(r["entry"])] = f"{taught}|{demon}|{name}|{m.group(1) if m else 0}"
+    return out
+
+
+# What trainers teach besides recipes and weapon skills (2026-12-08, the user's call: profession ranks, poisons and
+# class spells don't count as collectibles, but the data stays at hand for other uses). Per learned spell: the kind of
+# trainer (class, riding, profession, pet: creature_template.TrainerType 0-3), the trainer's class (UnitClass ids, class
+# and pet trainers), the skill line a row needs (profession ranks), the level a row needs, the spell's name and rank,
+# and every trainer teaching it. A row's spell is followed once through effect 36 to what it learns.
+TRAINER_KIND = {0: "class", 1: "riding", 2: "profession", 3: "pet"}
+
+
+def trainspell_records(data, crafts: set) -> dict:
+    spells = {num(r["Id"]): r for r in rows_as_dicts(data["spell_template"])}
+
+    def learned(sid):
+        s = spells.get(sid) or {}
+        for i in (1, 2, 3):
+            if num(s.get(f"Effect{i}")) == LEARN and num(s.get(f"EffectTriggerSpell{i}")):
+                return num(s[f"EffectTriggerSpell{i}"])
+        return sid
+
+    rows_by = {"npc_trainer": {}, "npc_trainer_template": {}}
+    for table, into in rows_by.items():
+        for r in rows_as_dicts(data[table]):
+            into.setdefault(num(r["entry"]), []).append(r)
+    found = {}
+    for c in rows_as_dicts(data["creature_template"]):
+        entry = num(c["Entry"])
+        rows = rows_by["npc_trainer"].get(entry, []) + rows_by["npc_trainer_template"].get(num(c.get("TrainerTemplateId") or 0), [])
+        if not rows:
+            continue
+        kind = TRAINER_KIND.get(num(c.get("TrainerType") or 0), "class")
+        cls = num(c.get("TrainerClass") or 0) if kind in ("class", "pet") else 0
+        for r in rows:
+            sid = learned(num(r["spell"]))
+            if sid in crafts or sid in WEAPON_SKILLS or sid not in spells:
+                continue
+            e = found.setdefault(sid, {"kind": kind, "class": cls, "skill": 0, "level": 0, "trainers": set()})
+            e["trainers"].add(entry)
+            e["skill"] = e["skill"] or num(r.get("reqskill") or 0)
+            lv = num(r.get("reqlevel") or 0)
+            e["level"] = min(e["level"], lv) if e["level"] and lv else (e["level"] or lv)
+    out = {}
+    for sid, e in found.items():
+        sp = spells[sid]
+        name = str(sp.get("SpellName") or "").replace("|", "/")
+        rank = str(sp.get("Rank1") or "").replace("|", "/")
+        out[sid] = "|".join([e["kind"], str(e["class"] or ""), str(e["skill"] or ""), str(e["level"] or ""), name, rank,
+                             pack_ids(sorted(e["trainers"]))[2:]])
+    return out
+
+
 # World events and holidays (2026-11-25, the user's ask: an Events category in Current Zone and the mini list, each
 # event with its quests, vendors and drops, kept out of the zone's other lists). classic-db's game_event entries,
 # grouped into the events a player knows (its several Darkmoon Faire, Scourge Invasion, AQ War Effort ... entries are
@@ -2012,6 +2095,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     print(f"Instance entrances: {len(entrances)}")
     weapons = weapon_records(data)
     print(f"Weapon masters: {len(weapons)}")
+    grimoires = grimoire_records(data)
+    trainspells = trainspell_records(data, {int(k) for k in recipes} | {int(k) for k in cooking})
+    print(f"Grimoires: {len(grimoires)}, trainer spells (not recipes or weapon skills): {len(trainspells)}")
     events = event_records(data)
     print(f"Events: {len(events)}")
     from achieved_vendor_types import vendor_records
@@ -2076,7 +2162,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            + (", AllTheThings contributors" if att else "") + (", ForeverDB.net players" if fdb else "") + ")\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -2140,6 +2226,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(events.items())]
     lines += ["\t},", "})", *schema.head("secret")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(secrets.items())]
+    lines += ["\t},", "})", *schema.head("grimoire")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(grimoires.items())]
+    lines += ["\t},", "})", *schema.head("trainspell")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(trainspells.items())]
     lines += ["\t},", "})", ""]
     if api_counts:
         import achieved_fdbapi_merge as fm

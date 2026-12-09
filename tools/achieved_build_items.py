@@ -2153,7 +2153,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.toc").write_text(
         "## Interface: 16001\n"
-        "## Title: ACHIEVED data: items (" + ("Classic + Forever" if snap_build else "Classic") + ")\n"
+        + schema.toc_title("items (" + ("Classic + Forever" if snap_build else "Classic") + ")")
         + ("## Notes: Gear database, item sources (drops, vendors, quests, chests) and tameable beasts from CMaNGOS classic-db (Classic values).\n"
            if not snap_build else
            f"## Notes: Gear database (CMaNGOS classic-db, with Forever's server values from client {snap_build} laid over it), item sources (drops, vendors, quests, chests) and tameable beasts (Classic values).\n")

@@ -20,6 +20,9 @@ import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import achieved_schema as schema  # noqa: E402  (the data addons' title and icon)
+
 FORMAT = 1
 DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 KINDS = {"s", "n", "b", "ids"}
@@ -90,8 +93,8 @@ def build(source: dict, out_dir: pathlib.Path) -> pathlib.Path:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.toc").write_text(
         "## Interface: 16001\n"
-        f"## Title: ACHIEVED data: {domain} ({part})\n"
-        "## LoadOnDemand: 1\n"
+        + schema.toc_title(f"{domain} ({part})")
+        + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
         f"## X-ACHIEVED-Data: {domain}\n\n"
         "Data.lua\n", encoding="utf-8")

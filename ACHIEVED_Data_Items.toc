@@ -1,5 +1,6 @@
 ## Interface: 16001
-## Title: ACHIEVED data: items (Classic + Forever)
+## Title: |cffb48cffACHIEVED|r data: items (Classic + Forever)
+## IconTexture: Interface\AddOns\ACHIEVED\Media\Icon
 ## Notes: Gear database (CMaNGOS classic-db, with Forever's server values from client 1.60.1.71346 laid over it), item sources (drops, vendors, quests, chests) and tameable beasts (Classic values).
 ## X-ACHIEVED-Forever: 1.60.1.71346
 ## Author: EmberCatz (data: CMaNGOS classic-db contributors, AllTheThings contributors, ForeverDB.net players)

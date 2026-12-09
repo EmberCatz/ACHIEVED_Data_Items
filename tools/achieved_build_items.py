@@ -298,6 +298,29 @@ ONLY_COUNT = [0]  # items with an `only` zone in the last build (printed)
 # itemsrc's `ways` (2026-12-09): the closed set of codes achieved_att_read.way_of writes; anything else stays out, so
 # no free text can ride along into a shipped file
 WAY_CODE = re.compile(r"^(?:bm|promo:[A-Z0-9_?]+|mail:[A-Z0-9_]+|event:[A-Z0-9_]+|reward:\d+)$")
+# collect's `past` (2026-12-09): the codes made from ATT's Classic data (achieved_att_classic.py), nothing else
+PAST_CODE = re.compile(r"^(?:nyi|removed:\d+\.\d+\.\d+|added:\d+\.\d+\.\d+)$")
+ATT_CLASSIC = HERE / "data" / "att_classic.json"
+
+
+def collect_past(collect: dict, sources: dict, crafted: set, classic: dict) -> int:
+    """(2026-12-09) For a mount or companion record nobody names a source for (ForeverDB's collect, our item sources, a
+    profession), ATT's Classic history of its item as collect's 5th field `past`: removed in a patch, added after
+    Classic, else never implemented. In place; the count of records that got one."""
+    nyi = set(classic.get("nyi") or [])
+    removed, added = classic.get("removed") or {}, classic.get("added") or {}
+    n = 0
+    for spell, packed in collect.items():
+        f = packed.split("|")
+        item = int(f[1]) if f[1].isdigit() else None
+        if f[2] or not item or item in crafted or (sources.get(item) or "").strip("|"):
+            continue
+        code = (f"removed:{removed[str(item)]}" if str(item) in removed else
+                f"added:{added[str(item)]}" if str(item) in added else "nyi" if item in nyi else None)
+        if code and PAST_CODE.match(code):
+            collect[spell] = "|".join((f + [""] * 4)[:4] + [code])
+            n += 1
+    return n
 
 
 def only_zone(creatures, zones_of: dict, att_places: dict) -> int | None:
@@ -2129,6 +2152,13 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
             for spell, (item, source, why) in (coll.get(key) or {}).items():
                 source = re.sub(r"(?<=~)Quest #(\d+)(?=~)", quest_title, source)
                 collect[int(spell)] = "|".join([kind, str(item or ""), source.replace("|", "/"), why.replace("|", "/")])
+        # (beside this run's att_forever.json when the watch made one, else devenv/data's)
+        classic_file = att_file.with_name(ATT_CLASSIC.name) if att_file and att_file.with_name(ATT_CLASSIC.name).exists()             else ATT_CLASSIC
+        if classic_file.exists():
+            crafted = ({int(p.split("|")[3]) for p in recipes.values() if len(p.split("|")) > 3 and p.split("|")[3].isdigit()}
+                       | {int(p.split("|")[0]) for p in cooking.values() if p.split("|")[0].isdigit()})
+            n = collect_past(collect, sources, crafted, json.loads(classic_file.read_text(encoding="utf-8")))
+            print(f"ATT's Classic history for mounts and companions without a source: {n}")
         for i, (name, how) in enumerate(sorted((coll.get("titles") or {}).items()), 1):
             titles[i] = name.replace("|", "/") + "|" + how.replace("|", "/")
         fdb_rares(places, fdb, snap_build or "1.60.1.70959")
@@ -2259,6 +2289,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if att:  # MIT: the notice travels with the data
         shutil.copy2(att_file, folder / "tools" / att_file.name)
         shutil.copy2(HERE / "achieved_att_read.py", folder / "tools" / "achieved_att_read.py")
+        classic_file = att_file.with_name(ATT_CLASSIC.name) if att_file.with_name(ATT_CLASSIC.name).exists() else ATT_CLASSIC
+        if fdb and classic_file.exists():  # (2026-12-09: collect's `past` came from it)
+            shutil.copy2(classic_file, folder / "tools" / ATT_CLASSIC.name)
+            shutil.copy2(HERE / "achieved_att_classic.py", folder / "tools" / "achieved_att_classic.py")
     if fdb:  # GPL-3.0 7(b): ForeverDB's notices travel with the data
         from achieved_fdb_read import copy_fdb_notices
         shutil.copy2(fdb_file, folder / "tools" / fdb_file.name)

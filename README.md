@@ -79,6 +79,9 @@ Since 2026-12-09:
   (`bm` the Black Market Auction House, `promo:<pack>`, `mail:<holiday>`, `event:<holiday>`, `reward:<instance Map
   id>`). Only codes from that closed set get in; ACHIEVED words them itself, no AllTheThings text is kept. 228 items,
   among them companions, mounts and toys whose only source this is.
+- `collect` field `past`: for a mount or companion nobody names a source for (ForeverDB, the item sources, a
+  profession), what AllTheThings' Classic data says of its item: `nyi` (never implemented), `removed:<patch>`,
+  `added:<patch>` (after Classic). From `tools/att_classic.json` (`achieved_att_classic.py`, MIT); 31 records.
 - `teach`: the craft spells each profession trainer teaches, from classic-db's `npc_trainer` rows and the
   `npc_trainer_template` its creature points to (a teaching spell is followed to the craft spell it teaches).
 - `entrance`: each dungeon's and raid's name (the client's Map table), the zones AllTheThings places its entrance in,

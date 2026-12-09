@@ -49,7 +49,9 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # (2026-11-25) world events and holidays: ACHIEVED's key for the event, the creatures only it spawns, its quests
     "event": ("key:s", "npcs:s", "quests:s"),
     "petfamily": ("name:s", "diet:s", "abilities:s", "spec:s", "mods:s", "ranks:s"),
-    "collect": ("kind:s", "item:n", "source:s", "why:s"),
+    # past (2026-12-09): ATT's Classic history of an item nobody names a source for, a code from a closed set (the build's
+    # PAST_CODE: "nyi", "removed:1.4.0", "added:2.0.1"), worded by the addon
+    "collect": ("kind:s", "item:n", "source:s", "why:s", "past:s"),
     "titlehow": ("name:s", "how:s"),
     "camp": ("skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n",
              "focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n", "tier:n", "fx:s", "kit:n"),

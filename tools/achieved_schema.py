@@ -18,7 +18,10 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     "gear": ("class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", "bonding:n",
              "set:n", "armor:n", "dps:n", "speed:n", "stats:s", "forever:b", "name:s"),
     "itemsrc": ("drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", "containers:s",
-                "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s", "only:n"),
+                "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s", "only:n",
+                # (2026-12-09) ATT's ways without a vendor, quest or creature, comma-joined codes (achieved_att_read
+                # way_of: "bm", "promo:EPIC_EDITION", "mail:FEAST_OF_WINTER_VEIL", "event:...", "reward:<map id>")
+                "ways:s"),
     "classic": ("none:s",),  # records empty: the id lists sit in its `ids` index
     "tame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n", "teaches:s", "zone:n"),
     "cooking": ("item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s",

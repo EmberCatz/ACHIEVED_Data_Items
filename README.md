@@ -73,6 +73,12 @@ Since 2026-11-22, also for Current Zone:
 - `itemsrc` field `only`: the zone (uiMap) that holds every creature dropping an item, when two or more creatures
   drop it and each has a place (a classic-db spawn in the client's zone rectangles, else AllTheThings' coordinates).
   Current Zone lists such items as zone drops.
+
+Since 2026-12-09:
+- `itemsrc` field `ways`: how an item AllTheThings lists without a vendor, quest or creature is had, as short codes
+  (`bm` the Black Market Auction House, `promo:<pack>`, `mail:<holiday>`, `event:<holiday>`, `reward:<instance Map
+  id>`). Only codes from that closed set get in; ACHIEVED words them itself, no AllTheThings text is kept. 228 items,
+  among them companions, mounts and toys whose only source this is.
 - `teach`: the craft spells each profession trainer teaches, from classic-db's `npc_trainer` rows and the
   `npc_trainer_template` its creature points to (a teaching spell is followed to the craft spell it teaches).
 - `entrance`: each dungeon's and raid's name (the client's Map table), the zones AllTheThings places its entrance in,

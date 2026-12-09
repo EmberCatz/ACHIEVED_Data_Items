@@ -295,6 +295,9 @@ def drop_zones(creatures, zones_of: dict) -> set:
 
 
 ONLY_COUNT = [0]  # items with an `only` zone in the last build (printed)
+# itemsrc's `ways` (2026-12-09): the closed set of codes achieved_att_read.way_of writes; anything else stays out, so
+# no free text can ride along into a shipped file
+WAY_CODE = re.compile(r"^(?:bm|promo:[A-Z0-9_?]+|mail:[A-Z0-9_]+|event:[A-Z0-9_]+|reward:\d+)$")
 
 
 def only_zone(creatures, zones_of: dict, att_places: dict) -> int | None:
@@ -334,7 +337,7 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
     def entry(item):
         return src.setdefault(item, {"drops": {}, "objects": {}, "vendors": set(), "quests": set(), "containers": set(),
                                      "pickpocket": set(), "world": False, "starts": 0,
-                                     "dropsBy": set(), "rep": {}})
+                                     "dropsBy": set(), "rep": {}, "ways": set()})
 
     folded = {}
     for lid, t in creature_loot.items():
@@ -383,6 +386,10 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
     for quest, items in (att or {}).get("rewards", {}).items():
         for item in items:
             entry(int(item))["quests"].add(int(quest))
+    # (2026-12-09) ATT's other ways (the Black Market, promotions, a holiday's rewards and mail, an instance's rewards):
+    # codes only, the addon words them (achieved_att_read.way_of)
+    for item, codes in (att or {}).get("ways", {}).items():
+        entry(int(item))["ways"].update(c for c in codes if WAY_CODE.match(c))
     # drops without a chance (PLAN.md item 6): ATT's creatures' items, ForeverDB's bosses' items its players saw drop
     # but didn't count; only where no chance is known for that creature
     for table in ((att or {}).get("drops") or {}, (fdb or {}).get("seenBy") or {}):
@@ -424,9 +431,10 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
                   ",".join(f"{f}:{r}" for f, r in sorted(e["rep"].items())),
                   ids(drop_zones(e["drops"], zones_of)) if e["drops"] and not e["world"] else ""]
         only = only_zone(set(e["drops"]) | e["dropsBy"], zones_of, att_places) if not e["world"] else None
+        fields.append(str(only) if only else "")
         if only:
-            fields.append(str(only))
             ONLY_COUNT[0] += 1
+        fields.append(",".join(sorted(e["ways"])))
         while fields and fields[-1] == "":
             fields.pop()
         if fields:

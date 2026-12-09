@@ -75,6 +75,11 @@ Since 2026-11-22, also for Current Zone:
   Current Zone lists such items as zone drops.
 
 Since 2026-12-09:
+- `howto`: hand-written "How to get it" notes, by item, in English and German (`en`, `de`), for 29 companions,
+  mounts and toys whose way in takes several steps (quest chains, holidays, a reputation, a container, a recipe that
+  drops). Our own words, written from facts in this addon's and its siblings' data: every note names the ids it rests
+  on in `tools/howto_notes.json`, and the build refuses a note whose facts our data doesn't have
+  (`tools/achieved_howto.py`). Quest, item and NPC names are the game's.
 - `itemsrc` field `ways`: how an item AllTheThings lists without a vendor, quest or creature is had, as short codes
   (`bm` the Black Market Auction House, `promo:<pack>`, `mail:<holiday>`, `event:<holiday>`, `reward:<instance Map
   id>`). Only codes from that closed set get in; ACHIEVED words them itself, no AllTheThings text is kept. 228 items,

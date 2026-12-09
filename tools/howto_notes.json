@@ -1,0 +1,528 @@
+{
+  "_about": "ACHIEVED's hand-written How to get it notes (2026-12-09, clean room: written only from the facts listed in each note, which come from our own data; see devenv/achieved_howto.py and ACHIEVED/docs/PLAN.md section 3). Quest and item names in double quotes, as the game writes them. Built into ACHIEVED_Data_Items' howto domain by achieved_build_items.py.",
+  "13583": {
+    "en": "1. The quest \"Welcome!\" starts from a gift voucher: Forever's \"Thendal Grove Gift Voucher\" (Zephras Isle) or one of Classic's six (\"Northshire Gift Voucher\", \"Coldridge Valley Gift Voucher\", \"Shadowglen Gift Voucher\", \"Valley of Trials Gift Voucher\", \"Camp Narache Gift Voucher\", \"Deathknell Gift Voucher\").\n2. Hand the voucher in where the quest tells you (Classic's six go to Merissa Stilwell, Yori Crackhelm, Orenthil Whisperwind, Magga, Vorn Skyseer and Claire Willower).\n3. Rewards: Panda Collar, Zergling Leash, Diablo Stone (Classic's quests let you take one of them).\nOur data doesn't say where a voucher comes from.",
+    "de": "1. Die Quest \"Welcome!\" beginnt mit einem Geschenkgutschein: Forevers \"Thendal Grove Gift Voucher\" (Zephras Isle) oder einer der sechs aus Classic (\"Northshire Gift Voucher\", \"Coldridge Valley Gift Voucher\", \"Shadowglen Gift Voucher\", \"Valley of Trials Gift Voucher\", \"Camp Narache Gift Voucher\", \"Deathknell Gift Voucher\").\n2. Gib den Gutschein dort ab, wo die Quest es sagt (die sechs aus Classic gehen an Merissa Stilwell, Yori Crackhelm, Orenthil Whisperwind, Magga, Vorn Skyseer und Claire Willower).\n3. Belohnungen: Panda Collar, Zergling Leash, Diablo Stone (in Classic suchst du dir eine davon aus).\nWoher ein Gutschein kommt, steht nicht in unseren Daten.",
+    "facts": [
+      "item:13583",
+      "item:13582",
+      "item:13584",
+      "quest:92454",
+      "quest:5805",
+      "quest:5841",
+      "quest:5842",
+      "quest:5843",
+      "quest:5844",
+      "quest:5847",
+      "item:251900",
+      "item:14646",
+      "item:14647",
+      "item:14648",
+      "item:14649",
+      "item:14650",
+      "item:14651",
+      "npc:11940",
+      "npc:11941",
+      "npc:11942",
+      "npc:11943",
+      "npc:11944",
+      "npc:11945",
+      "zone:2521"
+    ]
+  },
+  "13582": {
+    "en": "1. The quest \"Welcome!\" starts from a gift voucher: Forever's \"Thendal Grove Gift Voucher\" (Zephras Isle) or one of Classic's six (\"Northshire Gift Voucher\", \"Coldridge Valley Gift Voucher\", \"Shadowglen Gift Voucher\", \"Valley of Trials Gift Voucher\", \"Camp Narache Gift Voucher\", \"Deathknell Gift Voucher\").\n2. Hand the voucher in where the quest tells you (Classic's six go to Merissa Stilwell, Yori Crackhelm, Orenthil Whisperwind, Magga, Vorn Skyseer and Claire Willower).\n3. Rewards: Panda Collar, Zergling Leash, Diablo Stone (Classic's quests let you take one of them).\nOur data doesn't say where a voucher comes from.",
+    "de": "1. Die Quest \"Welcome!\" beginnt mit einem Geschenkgutschein: Forevers \"Thendal Grove Gift Voucher\" (Zephras Isle) oder einer der sechs aus Classic (\"Northshire Gift Voucher\", \"Coldridge Valley Gift Voucher\", \"Shadowglen Gift Voucher\", \"Valley of Trials Gift Voucher\", \"Camp Narache Gift Voucher\", \"Deathknell Gift Voucher\").\n2. Gib den Gutschein dort ab, wo die Quest es sagt (die sechs aus Classic gehen an Merissa Stilwell, Yori Crackhelm, Orenthil Whisperwind, Magga, Vorn Skyseer und Claire Willower).\n3. Belohnungen: Panda Collar, Zergling Leash, Diablo Stone (in Classic suchst du dir eine davon aus).\nWoher ein Gutschein kommt, steht nicht in unseren Daten.",
+    "facts": [
+      "item:13582",
+      "item:13583",
+      "item:13584",
+      "quest:92454",
+      "quest:5805",
+      "quest:5841",
+      "quest:5842",
+      "quest:5843",
+      "quest:5844",
+      "quest:5847",
+      "item:251900",
+      "item:14646",
+      "item:14647",
+      "item:14648",
+      "item:14649",
+      "item:14650",
+      "item:14651",
+      "npc:11940",
+      "npc:11941",
+      "npc:11942",
+      "npc:11943",
+      "npc:11944",
+      "npc:11945",
+      "zone:2521"
+    ]
+  },
+  "13584": {
+    "en": "1. The quest \"Welcome!\" starts from a gift voucher: Forever's \"Thendal Grove Gift Voucher\" (Zephras Isle) or one of Classic's six (\"Northshire Gift Voucher\", \"Coldridge Valley Gift Voucher\", \"Shadowglen Gift Voucher\", \"Valley of Trials Gift Voucher\", \"Camp Narache Gift Voucher\", \"Deathknell Gift Voucher\").\n2. Hand the voucher in where the quest tells you (Classic's six go to Merissa Stilwell, Yori Crackhelm, Orenthil Whisperwind, Magga, Vorn Skyseer and Claire Willower).\n3. Rewards: Panda Collar, Zergling Leash, Diablo Stone (Classic's quests let you take one of them).\nOur data doesn't say where a voucher comes from.",
+    "de": "1. Die Quest \"Welcome!\" beginnt mit einem Geschenkgutschein: Forevers \"Thendal Grove Gift Voucher\" (Zephras Isle) oder einer der sechs aus Classic (\"Northshire Gift Voucher\", \"Coldridge Valley Gift Voucher\", \"Shadowglen Gift Voucher\", \"Valley of Trials Gift Voucher\", \"Camp Narache Gift Voucher\", \"Deathknell Gift Voucher\").\n2. Gib den Gutschein dort ab, wo die Quest es sagt (die sechs aus Classic gehen an Merissa Stilwell, Yori Crackhelm, Orenthil Whisperwind, Magga, Vorn Skyseer und Claire Willower).\n3. Belohnungen: Panda Collar, Zergling Leash, Diablo Stone (in Classic suchst du dir eine davon aus).\nWoher ein Gutschein kommt, steht nicht in unseren Daten.",
+    "facts": [
+      "item:13584",
+      "item:13582",
+      "item:13583",
+      "quest:92454",
+      "quest:5805",
+      "quest:5841",
+      "quest:5842",
+      "quest:5843",
+      "quest:5844",
+      "quest:5847",
+      "item:251900",
+      "item:14646",
+      "item:14647",
+      "item:14648",
+      "item:14649",
+      "item:14650",
+      "item:14651",
+      "npc:11940",
+      "npc:11941",
+      "npc:11942",
+      "npc:11943",
+      "npc:11944",
+      "npc:11945",
+      "zone:2521"
+    ]
+  },
+  "276242": {
+    "en": "Alliance only, Ashenvale, from level 18. The replica is a reward of the chain's tenth and last quest.\n1. Take \"Raene's Cleansing\" from Raene Wolfrunner in Astranaar and look for Teronis' Corpse, then report back to her.\n2. She sends you on to Shael'dryn at the moonwell. Collect the pieces of \"Dartol's Rod of Transformation\" for Shael'dryn and charge the rod again at the Hidden Shrine.\n3. With the rod, speak to Krolg, a furbolg near Lake Mystral who isn't corrupted.\n4. Krolg wants 4 Bloodtooth Guard kills and \"Ran Bloodtooth's Skull\" (Ran Bloodtooth carries it).\n5. Take the skull and the rod to Raene Wolfrunner.",
+    "de": "Nur Allianz, Ashenvale, ab Stufe 18. Die Nachbildung ist eine Belohnung der zehnten und letzten Quest der Reihe.\n1. Nimm \"Raene's Cleansing\" bei Raene Wolfrunner in Astranaar an, such Teronis' Corpse und melde dich danach wieder bei ihr.\n2. Sie schickt dich weiter zu Shael'dryn am Mondbrunnen. Sammle dort die Teile von \"Dartol's Rod of Transformation\" und lade den Stab am Hidden Shrine neu auf.\n3. Sprich mit dem Stab bei Krolg vor, einem nicht verderbten Furbolg nahe Lake Mystral.\n4. Krolg will 4 getötete Bloodtooth Guard und \"Ran Bloodtooth's Skull\" (den trägt Ran Bloodtooth).\n5. Bring Schädel und Stab zu Raene Wolfrunner.",
+    "facts": [
+      "item:276242",
+      "quest:991",
+      "quest:1023",
+      "quest:1024",
+      "quest:1026",
+      "quest:1027",
+      "quest:1028",
+      "quest:1055",
+      "quest:1029",
+      "quest:1030",
+      "quest:1045",
+      "quest:1046",
+      "npc:3691",
+      "npc:3891",
+      "npc:3916",
+      "npc:3897",
+      "npc:3932",
+      "npc:3696",
+      "object:19024",
+      "item:5462",
+      "item:5388",
+      "zone:1440"
+    ]
+  },
+  "11474": {
+    "en": "Alliance only, from level 38. Four zones, eight quests.\n1. Feralas, Kindal Moonweaver: \"Freedom for All Creatures\" means letting the penned sprite darters out of the Grimtotem camp.\n2. Jer'kai Moonweaver has two quests named \"Doling Justice\": first a Grimtotem hunt, then a trip to Darnassus with his ring for Tyrande Whisperwind.\n3. Kindal Moonweaver's \"An Orphan Looking For a Home\" sends you to Quentin, Thousand Needles. His \"A Short Incubation\" costs 2 \"Elixir of Lesser Fortitude\".\n4. Then hurry: \"The Newest Member of the Family\" gives you one hour to get to Agnar Beastamer (The Hinterlands).\n5. Agnar's \"Food for Baby\" wants 5 \"Silvermane Stalker Flank\"; after it, \"Becoming a Parent\" hands over the egg.\nAlso listed: Sprite Darter drops it (chance unknown), and the Black Market.",
+    "de": "Nur Allianz, ab Stufe 38. Vier Gebiete, acht Quests.\n1. Feralas, Kindal Moonweaver: Bei \"Freedom for All Creatures\" lässt du die eingesperrten Sprite Darter aus dem Lager der Grimtotem frei.\n2. Jer'kai Moonweaver hat zwei Quests namens \"Doling Justice\": zuerst Jagd auf Grimtotem, dann mit seinem Ring nach Darnassus zu Tyrande Whisperwind.\n3. Kindal Moonweavers \"An Orphan Looking For a Home\" schickt dich zu Quentin, Thousand Needles. Sein \"A Short Incubation\" kostet 2 \"Elixir of Lesser Fortitude\".\n4. Dann beeil dich: \"The Newest Member of the Family\" lässt dir eine Stunde, um zu Agnar Beastamer (The Hinterlands) zu kommen.\n5. Agnars \"Food for Baby\" will 5 \"Silvermane Stalker Flank\"; danach übergibt \"Becoming a Parent\" das Ei.\nAußerdem gelistet: Sprite Darter lässt es fallen (Chance unbekannt), und das Schwarzmarktauktionshaus.",
+    "facts": [
+      "item:11474",
+      "quest:2969",
+      "quest:2970",
+      "quest:2972",
+      "quest:3841",
+      "quest:3842",
+      "quest:3843",
+      "quest:4297",
+      "quest:4298",
+      "npc:7956",
+      "npc:7957",
+      "npc:7999",
+      "npc:9238",
+      "npc:9660",
+      "npc:5278",
+      "item:3825",
+      "item:11472",
+      "zone:1444",
+      "zone:1457",
+      "zone:1441",
+      "zone:1425"
+    ]
+  },
+  "10398": {
+    "en": "From level 45. Three robots need saving before the last quest.\n1. Loot the beacons. Tanaris: a Glasshide Basilisk may carry the \"OOX-17/TN Distress Beacon\". The Hinterlands: look on a Vilebranch Axe Thrower for the \"OOX-09/HL Distress Beacon\". Feralas: a Gordunni Ogre may have the \"OOX-22/FE Distress Beacon\".\n2. A beacon opens a search (\"Find OOX-17/TN!\", \"Find OOX-09/HL!\", \"Find OOX-22/FE!\"). Each search ends at a robot you then walk to safety: \"Rescue OOX-17/TN!\", \"Rescue OOX-09/HL!\", \"Rescue OOX-22/FE!\". All three are handed in with Oglethorpe Obnoticus, Booty Bay, Stranglethorn Vale.\n3. When the third robot is safe, Oglethorpe Obnoticus has \"An OOX of Your Own\": its reward is the chicken.",
+    "de": "Ab Stufe 45. Erst drei Roboter retten, dann die letzte Quest.\n1. Erbeute die Signale. Tanaris: Ein Glasshide Basilisk kann das \"OOX-17/TN Distress Beacon\" tragen. The Hinterlands: Bei einem Vilebranch Axe Thrower findest du das \"OOX-09/HL Distress Beacon\". Feralas: Ein Gordunni Ogre kann das \"OOX-22/FE Distress Beacon\" haben.\n2. Jedes Signal öffnet eine Suche (\"Find OOX-17/TN!\", \"Find OOX-09/HL!\", \"Find OOX-22/FE!\"). Am Ende wartet ein Roboter, den du in Sicherheit begleitest: \"Rescue OOX-17/TN!\", \"Rescue OOX-09/HL!\", \"Rescue OOX-22/FE!\". Abgegeben wird alles bei Oglethorpe Obnoticus, Booty Bay, Stranglethorn Vale.\n3. Ist der dritte Roboter sicher, hat Oglethorpe Obnoticus \"An OOX of Your Own\": Deren Belohnung ist das Huhn.",
+    "facts": [
+      "item:10398",
+      "item:8623",
+      "item:8704",
+      "item:8705",
+      "quest:351",
+      "quest:648",
+      "quest:485",
+      "quest:836",
+      "quest:2766",
+      "quest:2767",
+      "quest:3721",
+      "npc:7406",
+      "npc:5419",
+      "npc:2639",
+      "npc:5229",
+      "zone:1446",
+      "zone:1425",
+      "zone:1444",
+      "zone:1434"
+    ]
+  },
+  "23002": {
+    "en": "Children's Week only, from level 10. Alliance and Horde each have their own orphan.\n1. Start with \"Children's Week\": Orphan Matron Nightingale (Stormwind City) for the Alliance, Orphan Matron Battlewail (Orgrimmar) for the Horde. The whistle you get calls the child.\n2. Show the child around. Alliance trips: \"The Bough of the Eternals\", then \"The Stonewrought Dam\", then \"Spooky Lighthouse\". Horde trips: \"Down at the Docks\", then \"Gateway to the Frontier\", then \"Lordaeron Throne Room\".\n3. Two treats follow. Ice cream for \"You Scream, I Scream...\" (\"Tigule's Strawberry Ice Cream\"; Brivelthwerp is one seller). A keepsake: \"Jaina's Autograph\" on the Alliance side, \"Cairne's Hoofprint\" on the Horde side.\n4. The matron's last quest, \"A Warden of the Alliance\" or \"A Warden of the Horde\", lets you choose: Turtle Box, Piglet's Collar or Rat Cage.",
+    "de": "Nur während der Kinderwoche, ab Stufe 10. Allianz und Horde haben je ein eigenes Waisenkind.\n1. Los geht es mit \"Children's Week\": Orphan Matron Nightingale (Stormwind City) für die Allianz, Orphan Matron Battlewail (Orgrimmar) für die Horde. Mit der Pfeife, die du bekommst, rufst du das Kind.\n2. Zeig dem Kind die Welt. Allianz: \"The Bough of the Eternals\", dann \"The Stonewrought Dam\", dann \"Spooky Lighthouse\". Horde: \"Down at the Docks\", dann \"Gateway to the Frontier\", dann \"Lordaeron Throne Room\".\n3. Zwei Wünsche folgen. Eis für \"You Scream, I Scream...\" (\"Tigule's Strawberry Ice Cream\"; Brivelthwerp ist ein Verkäufer). Ein Andenken: \"Jaina's Autograph\" bei der Allianz, \"Cairne's Hoofprint\" bei der Horde.\n4. Die letzte Quest der Matrone, \"A Warden of the Alliance\" oder \"A Warden of the Horde\", lässt dich wählen: Turtle Box, Piglet's Collar oder Rat Cage.",
+    "facts": [
+      "item:23002",
+      "item:23007",
+      "item:23015",
+      "event:children",
+      "quest:1468",
+      "quest:1479",
+      "quest:1558",
+      "quest:1687",
+      "quest:558",
+      "quest:4822",
+      "quest:171",
+      "quest:172",
+      "quest:910",
+      "quest:911",
+      "quest:1800",
+      "quest:915",
+      "quest:925",
+      "quest:5502",
+      "npc:14450",
+      "npc:14451",
+      "npc:6496",
+      "item:7228",
+      "zone:1453",
+      "zone:1454"
+    ]
+  },
+  "23007": {
+    "en": "Children's Week only, from level 10. Alliance and Horde each have their own orphan.\n1. Start with \"Children's Week\": Orphan Matron Nightingale (Stormwind City) for the Alliance, Orphan Matron Battlewail (Orgrimmar) for the Horde. The whistle you get calls the child.\n2. Show the child around. Alliance trips: \"The Bough of the Eternals\", then \"The Stonewrought Dam\", then \"Spooky Lighthouse\". Horde trips: \"Down at the Docks\", then \"Gateway to the Frontier\", then \"Lordaeron Throne Room\".\n3. Two treats follow. Ice cream for \"You Scream, I Scream...\" (\"Tigule's Strawberry Ice Cream\"; Brivelthwerp is one seller). A keepsake: \"Jaina's Autograph\" on the Alliance side, \"Cairne's Hoofprint\" on the Horde side.\n4. The matron's last quest, \"A Warden of the Alliance\" or \"A Warden of the Horde\", lets you choose: Turtle Box, Piglet's Collar or Rat Cage.",
+    "de": "Nur während der Kinderwoche, ab Stufe 10. Allianz und Horde haben je ein eigenes Waisenkind.\n1. Los geht es mit \"Children's Week\": Orphan Matron Nightingale (Stormwind City) für die Allianz, Orphan Matron Battlewail (Orgrimmar) für die Horde. Mit der Pfeife, die du bekommst, rufst du das Kind.\n2. Zeig dem Kind die Welt. Allianz: \"The Bough of the Eternals\", dann \"The Stonewrought Dam\", dann \"Spooky Lighthouse\". Horde: \"Down at the Docks\", dann \"Gateway to the Frontier\", dann \"Lordaeron Throne Room\".\n3. Zwei Wünsche folgen. Eis für \"You Scream, I Scream...\" (\"Tigule's Strawberry Ice Cream\"; Brivelthwerp ist ein Verkäufer). Ein Andenken: \"Jaina's Autograph\" bei der Allianz, \"Cairne's Hoofprint\" bei der Horde.\n4. Die letzte Quest der Matrone, \"A Warden of the Alliance\" oder \"A Warden of the Horde\", lässt dich wählen: Turtle Box, Piglet's Collar oder Rat Cage.",
+    "facts": [
+      "item:23007",
+      "item:23002",
+      "item:23015",
+      "event:children",
+      "quest:1468",
+      "quest:1479",
+      "quest:1558",
+      "quest:1687",
+      "quest:558",
+      "quest:4822",
+      "quest:171",
+      "quest:172",
+      "quest:910",
+      "quest:911",
+      "quest:1800",
+      "quest:915",
+      "quest:925",
+      "quest:5502",
+      "npc:14450",
+      "npc:14451",
+      "npc:6496",
+      "item:7228",
+      "zone:1453",
+      "zone:1454"
+    ]
+  },
+  "23015": {
+    "en": "Children's Week only, from level 10. Alliance and Horde each have their own orphan.\n1. Start with \"Children's Week\": Orphan Matron Nightingale (Stormwind City) for the Alliance, Orphan Matron Battlewail (Orgrimmar) for the Horde. The whistle you get calls the child.\n2. Show the child around. Alliance trips: \"The Bough of the Eternals\", then \"The Stonewrought Dam\", then \"Spooky Lighthouse\". Horde trips: \"Down at the Docks\", then \"Gateway to the Frontier\", then \"Lordaeron Throne Room\".\n3. Two treats follow. Ice cream for \"You Scream, I Scream...\" (\"Tigule's Strawberry Ice Cream\"; Brivelthwerp is one seller). A keepsake: \"Jaina's Autograph\" on the Alliance side, \"Cairne's Hoofprint\" on the Horde side.\n4. The matron's last quest, \"A Warden of the Alliance\" or \"A Warden of the Horde\", lets you choose: Turtle Box, Piglet's Collar or Rat Cage.",
+    "de": "Nur während der Kinderwoche, ab Stufe 10. Allianz und Horde haben je ein eigenes Waisenkind.\n1. Los geht es mit \"Children's Week\": Orphan Matron Nightingale (Stormwind City) für die Allianz, Orphan Matron Battlewail (Orgrimmar) für die Horde. Mit der Pfeife, die du bekommst, rufst du das Kind.\n2. Zeig dem Kind die Welt. Allianz: \"The Bough of the Eternals\", dann \"The Stonewrought Dam\", dann \"Spooky Lighthouse\". Horde: \"Down at the Docks\", dann \"Gateway to the Frontier\", dann \"Lordaeron Throne Room\".\n3. Zwei Wünsche folgen. Eis für \"You Scream, I Scream...\" (\"Tigule's Strawberry Ice Cream\"; Brivelthwerp ist ein Verkäufer). Ein Andenken: \"Jaina's Autograph\" bei der Allianz, \"Cairne's Hoofprint\" bei der Horde.\n4. Die letzte Quest der Matrone, \"A Warden of the Alliance\" oder \"A Warden of the Horde\", lässt dich wählen: Turtle Box, Piglet's Collar oder Rat Cage.",
+    "facts": [
+      "item:23015",
+      "item:23002",
+      "item:23007",
+      "event:children",
+      "quest:1468",
+      "quest:1479",
+      "quest:1558",
+      "quest:1687",
+      "quest:558",
+      "quest:4822",
+      "quest:171",
+      "quest:172",
+      "quest:910",
+      "quest:911",
+      "quest:1800",
+      "quest:915",
+      "quest:925",
+      "quest:5502",
+      "npc:14450",
+      "npc:14451",
+      "npc:6496",
+      "item:7228",
+      "zone:1453",
+      "zone:1454"
+    ]
+  },
+  "270868": {
+    "en": "Alliance only.\n1. \"Sign Me Up!\": hand an \"Advertising License Application\" to Elaine Compton in Redridge Mountains.\n2. She sends you to Rotgath Stonebeard by the Great Forge in Ironforge (the quest \"Rotgath Stonebeard\").\n3. Bring him the materials \"A Quick Craft\" asks for; the signpost is one of its rewards.\nOur data doesn't say where the application form comes from.",
+    "de": "Nur Allianz.\n1. \"Sign Me Up!\": Gib ein \"Advertising License Application\" bei Elaine Compton in Redridge Mountains ab.\n2. Sie schickt dich zu Rotgath Stonebeard an der Großen Schmiede in Ironforge (die Quest \"Rotgath Stonebeard\").\n3. Bring ihm die Materialien, die \"A Quick Craft\" verlangt; der Wegweiser ist eine der Belohnungen.\nWoher das Antragsformular kommt, steht nicht in unseren Daten.",
+    "facts": [
+      "item:270868",
+      "item:270888",
+      "quest:95816",
+      "quest:95817",
+      "quest:95818",
+      "npc:256391",
+      "npc:10276",
+      "zone:1433",
+      "zone:1455"
+    ]
+  },
+  "270870": {
+    "en": "Horde only.\n1. \"Sign Me Up!\": hand an \"Advertising License Application\" to Jornah in The Barrens.\n2. Jornah sends you to Karolek in the Kodohide Leatherworkers shop in Orgrimmar (the quest \"Karolek\").\n3. Bring him the materials \"A Quick Craft\" asks for; the signpost is one of its rewards.\nOur data doesn't say where the application form comes from.",
+    "de": "Nur Horde.\n1. \"Sign Me Up!\": Gib ein \"Advertising License Application\" bei Jornah in The Barrens ab.\n2. Jornah schickt dich zu Karolek in den Laden der Kodohide Leatherworkers in Orgrimmar (die Quest \"Karolek\").\n3. Bring ihm die Materialien, die \"A Quick Craft\" verlangt; der Wegweiser ist eine der Belohnungen.\nWoher das Antragsformular kommt, steht nicht in unseren Daten.",
+    "facts": [
+      "item:270870",
+      "item:270887",
+      "quest:95819",
+      "quest:95820",
+      "quest:95821",
+      "npc:256388",
+      "npc:3365",
+      "zone:1413",
+      "zone:1454"
+    ]
+  },
+  "21301": {
+    "en": "Feast of Winter Veil only, from level 20.\n1. Find the \"Gaily Wrapped Present\" in Ironforge or Orgrimmar and take its quest, \"A Gaily Wrapped Present\".\n2. Open the present it gives you. It can hold the Green Helper Box, Red Helper Box, Jingling Bell or Snowman Kit.",
+    "de": "Nur zum Winterhauchfest, ab Stufe 20.\n1. Such das \"Gaily Wrapped Present\" in Ironforge oder Orgrimmar und nimm seine Quest \"A Gaily Wrapped Present\" an.\n2. Öffne das Geschenk, das du bekommst. Darin kann Green Helper Box, Red Helper Box, Jingling Bell oder Snowman Kit stecken.",
+    "facts": [
+      "item:21301",
+      "item:21305",
+      "item:21308",
+      "item:21309",
+      "item:21310",
+      "object:180747",
+      "quest:8768",
+      "event:winterveil",
+      "zone:1455",
+      "zone:1454"
+    ]
+  },
+  "21308": {
+    "en": "Feast of Winter Veil only, from level 20.\n1. Find the \"Gaily Wrapped Present\" in Ironforge or Orgrimmar and take its quest, \"A Gaily Wrapped Present\".\n2. Open the present it gives you. It can hold the Green Helper Box, Red Helper Box, Jingling Bell or Snowman Kit.\nAlso listed: a drop from Lava Surger.",
+    "de": "Nur zum Winterhauchfest, ab Stufe 20.\n1. Such das \"Gaily Wrapped Present\" in Ironforge oder Orgrimmar und nimm seine Quest \"A Gaily Wrapped Present\" an.\n2. Öffne das Geschenk, das du bekommst. Darin kann Green Helper Box, Red Helper Box, Jingling Bell oder Snowman Kit stecken.\nAußerdem gelistet: Beute von Lava Surger.",
+    "facts": [
+      "item:21308",
+      "item:21301",
+      "item:21305",
+      "item:21309",
+      "item:21310",
+      "object:180747",
+      "quest:8768",
+      "npc:12101",
+      "event:winterveil",
+      "zone:1455",
+      "zone:1454"
+    ]
+  },
+  "20769": {
+    "en": "1. Get an \"Oozing Bag\". A few creatures drop it, among them The Ongar in Felwood.\n2. Open the bag: the oozeling is one of the things it can hold.",
+    "de": "1. Besorg dir einen \"Oozing Bag\". Ein paar Kreaturen lassen ihn fallen, darunter The Ongar in Felwood.\n2. Öffne den Beutel: Der Schlammling ist eins der Dinge, die darin stecken können.",
+    "facts": [
+      "item:20769",
+      "item:20768",
+      "npc:14345",
+      "zone:1448"
+    ]
+  },
+  "23083": {
+    "en": "Midsummer Fire Festival only, from level 50.\n1. Take \"A Light in Dark Places\" from a Festival Flamekeeper.\n2. Touch the four dungeon flames: Flame of Blackrock Spire, Flame of Dire Maul, Flame of the Scholomance and Flame of Stratholme, one in each of those dungeons.\n3. Go back to the Festival Flamekeeper. The rewards are the Captured Flame and 10 \"Burning Blossom\".",
+    "de": "Nur zum Sonnenwendfest, ab Stufe 50.\n1. Nimm \"A Light in Dark Places\" bei einem Festival Flamekeeper an.\n2. Berühr die vier Flammen in den Dungeons: Flame of Blackrock Spire, Flame of Dire Maul, Flame of the Scholomance und Flame of Stratholme, je eine in jedem dieser Dungeons.\n3. Kehr zum Festival Flamekeeper zurück. Belohnungen: die Captured Flame und 10 \"Burning Blossom\".",
+    "facts": [
+      "item:23083",
+      "item:23247",
+      "quest:9319",
+      "quest:9386",
+      "npc:16788",
+      "object:181346",
+      "object:181347",
+      "object:181348",
+      "object:181349",
+      "event:midsummer",
+      "map:229",
+      "map:429",
+      "map:289",
+      "map:329"
+    ]
+  },
+  "19450": {
+    "en": "Darkmoon Faire (it sets up in Elwynn Forest or Mulgore).\n1. Get a \"Dark Iron Ale Mug\": Plugger Spazzring sells it in Blackrock Depths, and patrons there such as the Grim Patron drop it.\n2. Give the mug to Morja at the faire for \"Spawn of Jubjub\".\n3. The quest gives an \"Unhatched Jubling Egg\"; our data also names A Jubling's Tiny Home as its reward.",
+    "de": "Dunkelmond-Jahrmarkt (er steht in Elwynn Forest oder Mulgore).\n1. Besorg einen \"Dark Iron Ale Mug\": Plugger Spazzring verkauft ihn in Blackrock Depths, und Gäste dort wie der Grim Patron lassen ihn fallen.\n2. Gib den Krug bei Morja auf dem Jahrmarkt ab, für \"Spawn of Jubjub\".\n3. Die Quest gibt ein \"Unhatched Jubling Egg\"; unsere Daten nennen auch A Jubling's Tiny Home als Belohnung.",
+    "facts": [
+      "item:19450",
+      "item:11325",
+      "item:19462",
+      "npc:9499",
+      "npc:9545",
+      "npc:14871",
+      "quest:7946",
+      "event:darkmoon",
+      "zone:1429",
+      "zone:1412",
+      "map:230"
+    ]
+  },
+  "21540": {
+    "en": "Lunar Festival only; the last step needs level 40.\n1. Talk to a Lunar Festival Harbinger in a capital city (\"The Lunar Festival\"), then do \"Lunar Fireworks\" for the Harbinger. It gives a \"Lunar Festival Invitation\".\n2. Use the invitation in the moonlight to travel to Moonglade and talk to Valadar Starsong in Nighthaven (the quest \"Valadar Starsong\").\n3. \"Elune's Blessing\": summon the boss it names, defeat him and return to Valadar Starsong. Elune's Lantern is one of the rewards.",
+    "de": "Nur zum Mondfest; der letzte Schritt braucht Stufe 40.\n1. Sprich mit einem Lunar Festival Harbinger in einer Hauptstadt (\"The Lunar Festival\") und erledige dann \"Lunar Fireworks\" für ihn. Das gibt eine \"Lunar Festival Invitation\".\n2. Benutz die Einladung im Mondlicht, um nach Moonglade zu reisen, und sprich in Nighthaven mit Valadar Starsong (die Quest \"Valadar Starsong\").\n3. \"Elune's Blessing\": Beschwör den Boss, den die Quest nennt, besieg ihn und kehr zu Valadar Starsong zurück. Elune's Lantern ist eine der Belohnungen.",
+    "facts": [
+      "item:21540",
+      "item:21711",
+      "quest:8870",
+      "quest:8873",
+      "quest:8867",
+      "quest:8883",
+      "quest:8868",
+      "npc:15895",
+      "npc:15864",
+      "event:lunar",
+      "zone:1450"
+    ]
+  },
+  "280347": {
+    "en": "1. Raise your standing with the Nightclaw Druids to Revered.\n2. Buy the squirrel from Vayn Moongaze on Zephras Isle.",
+    "de": "1. Steigere deinen Ruf bei den Nightclaw Druids auf Respektvoll.\n2. Kauf das Eichhörnchen bei Vayn Moongaze auf Zephras Isle.",
+    "facts": [
+      "item:280347",
+      "faction:2758",
+      "npc:254151",
+      "zone:2521"
+    ]
+  },
+  "11825": {
+    "en": "Engineers only, skill 205.\n1. \"Schematic: Pet Bombling\" drops from Mekgineer Thermaplugg in Gnomeregan.\n2. Learn it and craft the Pet Bombling.",
+    "de": "Nur für Ingenieure, Fertigkeit 205.\n1. \"Schematic: Pet Bombling\" lässt Mekgineer Thermaplugg in Gnomeregan fallen.\n2. Lern den Plan und stell den Pet Bombling her.",
+    "facts": [
+      "item:11825",
+      "item:11828",
+      "npc:7800",
+      "map:90"
+    ]
+  },
+  "11826": {
+    "en": "Engineers only, skill 205.\n1. \"Schematic: Lil' Smoky\" drops from Crowd Pummeler 9-60 in Gnomeregan.\n2. Learn it and craft Lil' Smoky.",
+    "de": "Nur für Ingenieure, Fertigkeit 205.\n1. \"Schematic: Lil' Smoky\" lässt Crowd Pummeler 9-60 in Gnomeregan fallen.\n2. Lern den Plan und stell Lil' Smoky her.",
+    "facts": [
+      "item:11826",
+      "item:11827",
+      "npc:6229",
+      "map:90"
+    ]
+  },
+  "15996": {
+    "en": "Engineers only, skill 265.\n1. \"Schematic: Lifelike Mechanical Toad\" is a rare drop, from big bosses such as Azuregos, Lord Kazzak, Ysondre, Onyxia and Nefarian and from creatures all over the world.\n2. Learn it and craft the toad.",
+    "de": "Nur für Ingenieure, Fertigkeit 265.\n1. \"Schematic: Lifelike Mechanical Toad\" ist seltene Beute, von großen Bossen wie Azuregos, Lord Kazzak, Ysondre, Onyxia und Nefarian und von Kreaturen überall auf der Welt.\n2. Lern den Plan und stell die Kröte her.",
+    "facts": [
+      "item:15996",
+      "item:16044",
+      "npc:6109",
+      "npc:12397",
+      "npc:14887",
+      "npc:10184",
+      "npc:11583"
+    ]
+  },
+  "18660": {
+    "en": "Engineers only, skill 260.\n1. \"Schematic: World Enlarger\" drops from the Weapon Technician.\n2. Learn it and craft the World Enlarger.",
+    "de": "Nur für Ingenieure, Fertigkeit 260.\n1. \"Schematic: World Enlarger\" lässt der Weapon Technician fallen.\n2. Lern den Plan und stell den World Enlarger her.",
+    "facts": [
+      "item:18660",
+      "item:18661",
+      "npc:8920"
+    ]
+  },
+  "17716": {
+    "en": "Engineers only, skill 190; the schematic comes during the Feast of Winter Veil.\n1. From level 40, find the \"Ticking Present\" in Ironforge or Orgrimmar; it starts \"A Ticking Present\".\n2. The present you get can hold \"Schematic: Snowmaster 9000\".\n3. Learn it and craft the Snowmaster 9000.",
+    "de": "Nur für Ingenieure, Fertigkeit 190; den Plan gibt es zum Winterhauchfest.\n1. Such ab Stufe 40 das \"Ticking Present\" in Ironforge oder Orgrimmar; es startet \"A Ticking Present\".\n2. Im Geschenk, das du bekommst, kann \"Schematic: Snowmaster 9000\" stecken.\n3. Lern den Plan und stell den Snowmaster 9000 her.",
+    "facts": [
+      "item:17716",
+      "item:17720",
+      "item:21327",
+      "object:180748",
+      "quest:8769",
+      "event:winterveil",
+      "zone:1455",
+      "zone:1454"
+    ]
+  },
+  "269900": {
+    "en": "Engineers only, skill 190.\n1. Get \"Schematic: Centaur Banner Deployment Device\": Gorhak and Molkar sell it in Desolace, and the quest \"Gizmo for Warug\" (Warug in Magram Village, after \"Broken Tears\") gives it too.\n2. Learn it and craft the Centaur Banner Deployment Device.",
+    "de": "Nur für Ingenieure, Fertigkeit 190.\n1. Besorg \"Schematic: Centaur Banner Deployment Device\": Gorhak und Molkar verkaufen ihn in Desolace, und die Quest \"Gizmo for Warug\" (Warug im Dorf der Magram, nach \"Broken Tears\") gibt ihn auch.\n2. Lern den Plan und stell das Centaur Banner Deployment Device her.",
+    "facts": [
+      "item:269900",
+      "item:269901",
+      "npc:253139",
+      "npc:253140",
+      "npc:5398",
+      "quest:1371",
+      "quest:1369",
+      "zone:1443"
+    ]
+  },
+  "265840": {
+    "en": "Level 60.\n1. Take \"An Epic Ride\" from Zachariah Post in Tirisfal Glades.\n2. Look over the undead riders' armored warhorses to choose your epic mount; the Purple Skeletal Horse is this quest's reward.",
+    "de": "Stufe 60.\n1. Nimm \"An Epic Ride\" bei Zachariah Post in Tirisfal Glades an.\n2. Sieh dir die gepanzerten Schlachtrösser der untoten Reiter an und wähl dein episches Reittier; das Purple Skeletal Horse ist die Belohnung dieser Quest.",
+    "facts": [
+      "item:265840",
+      "quest:99211",
+      "npc:4731",
+      "zone:1420"
+    ]
+  },
+  "276896": {
+    "en": "Alliance only, from level 44.\n1. Collect 10 \"Silvermoon Shimmerwine\". The Blood Elf Reclaimer drops it (chance unknown).\n2. Bring them to Arille Azuregaze in Dalaran, Alterac Mountains, for \"A Taste of Home\". The Everlasting Silvermoon Shimmerwine is one of the rewards.",
+    "de": "Nur Allianz, ab Stufe 44.\n1. Sammle 10 \"Silvermoon Shimmerwine\". Der Blood Elf Reclaimer lässt ihn fallen (Chance unbekannt).\n2. Bring sie zu Arille Azuregaze in Dalaran (Alterac Mountains), für \"A Taste of Home\". Der Everlasting Silvermoon Shimmerwine ist eine der Belohnungen.",
+    "facts": [
+      "item:276896",
+      "item:274966",
+      "npc:6199",
+      "npc:29049",
+      "quest:96609",
+      "zone:1416"
+    ]
+  },
+  "280456": {
+    "en": "From level 25.\n1. Take \"My Little Friends\" from Amaryllis Webb in Swamp of Sorrows. She also sells the \"Entomology Starter Kit\".\n2. With the kit's tools, catch an Arbor Tarantula, a Hay Weevil and a Flesh Picker.\n3. Return to Amaryllis Webb; Weevil K. Neevil is the reward.",
+    "de": "Ab Stufe 25.\n1. Nimm \"My Little Friends\" bei Amaryllis Webb in Swamp of Sorrows an. Sie verkauft auch das \"Entomology Starter Kit\".\n2. Fang mit den Werkzeugen aus dem Kit eine Arbor Tarantula, einen Hay Weevil und einen Flesh Picker.\n3. Kehr zu Amaryllis Webb zurück; Weevil K. Neevil ist die Belohnung.",
+    "facts": [
+      "item:280456",
+      "item:213565",
+      "quest:93176",
+      "npc:217412",
+      "zone:1435",
+      "npc:217588",
+      "npc:217589",
+      "npc:217590"
+    ]
+  },
+  "275682": {
+    "en": "Horde only, Undercity.\n1. An Excitable Slime in Undercity offers \"WRIGGLE.\". If it loses interest, a dance wins it back.\n2. Boyle, also in Undercity, sells the \"Nutritious Slime Sludge\" it wants.\n3. Feed it the sludge to finish the quest; the slime itself is the reward.",
+    "de": "Nur Horde, Undercity.\n1. Ein Excitable Slime in Undercity bietet \"WRIGGLE.\" an. Verliert er das Interesse, holt ihn ein Tanz zurück.\n2. Boyle, ebenfalls in Undercity, verkauft den \"Nutritious Slime Sludge\", den er will.\n3. Füttere ihn mit dem Schlamm, um die Quest abzuschließen; der Schleim selbst ist die Belohnung.",
+    "facts": [
+      "item:275682",
+      "item:278265",
+      "quest:97583",
+      "npc:269452",
+      "npc:4612",
+      "zone:1458"
+    ]
+  },
+  "274956": {
+    "en": "From level 54.\n1. Find a Wild Chicken in Mount Hyjal; it gives \"CLUCK! CLUCK!\".\n2. Find something special for the chicken, /cheer at it, then hand it over.\n3. The Wild Chicken Egg is the reward.",
+    "de": "Ab Stufe 54.\n1. Such ein Wild Chicken in Mount Hyjal; es gibt \"CLUCK! CLUCK!\".\n2. Finde etwas Besonderes für das Huhn, mach /cheer vor ihm und gib es ihm dann.\n3. Das Wild Chicken Egg ist die Belohnung.",
+    "facts": [
+      "item:274956",
+      "quest:96601",
+      "npc:265796",
+      "zone:2482"
+    ]
+  }
+}

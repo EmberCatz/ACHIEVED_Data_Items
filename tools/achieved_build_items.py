@@ -301,6 +301,7 @@ WAY_CODE = re.compile(r"^(?:bm|promo:[A-Z0-9_?]+|mail:[A-Z0-9_]+|event:[A-Z0-9_]
 # collect's `past` (2026-12-09): the codes made from ATT's Classic data (achieved_att_classic.py), nothing else
 PAST_CODE = re.compile(r"^(?:nyi|removed:\d+\.\d+\.\d+|added:\d+\.\d+\.\d+)$")
 ATT_CLASSIC = HERE / "data" / "att_classic.json"
+HOWTO = HERE / "data" / "howto_notes.json"  # (2026-12-09) hand-written notes, our own text: achieved_howto.py
 
 
 def collect_past(collect: dict, sources: dict, crafted: set, classic: dict) -> int:
@@ -2184,6 +2185,13 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     secrets = secret_records(att)
     if att:
         print(f"ATT's zone tree: {len(zones)} maps, {ZONE_COUNTS}")
+    # (2026-12-09) hand-written "How to get it" notes (data/howto_notes.json): refused unless every note names its facts
+    # and our data has each of them (achieved_howto.load_notes raises ValueError)
+    howto = {}
+    if HOWTO.exists():
+        import achieved_howto
+        howto = achieved_howto.load_notes(HOWTO, achieved_howto.known_facts(data))
+        print(f"How to get it notes: {len(howto)}")
     print(f"Pets: {taught} beasts with abilities on tame (CreatureSpellData {PET_SPELL_BUILD}), ATT's Beast Training "
           f"{from_att}, {len(untame)} untameable")
     name = "ACHIEVED_Data_Items"
@@ -2200,7 +2208,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            + (", AllTheThings contributors" if att else "") + (", ForeverDB.net players" if fdb else "") + ")\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -2268,6 +2276,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(grimoires.items())]
     lines += ["\t},", "})", *schema.head("trainspell")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(trainspells.items())]
+    lines += ["\t},", "})", *schema.head("howto")]
+    lines += [f"\t\t[{k}] = {q(en + '|' + de)}," for k, (en, de) in sorted(howto.items())]
     lines += ["\t},", "})", ""]
     if api_counts:
         import achieved_fdbapi_merge as fm
@@ -2278,7 +2288,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py",
                    HERE / "achieved_schema.py", HERE / "achieved_vendor_types.py", PET_SPELL_DATA, HERE / "achieved_wdb.py",
-                   CREATURES if forever else HERE / "-"):
+                   CREATURES if forever else HERE / "-", HOWTO, HERE / "achieved_howto.py"):
         if script.exists():
             shutil.copy2(script, tools / script.name)
     if forever:

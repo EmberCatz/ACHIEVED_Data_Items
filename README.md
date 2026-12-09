@@ -108,6 +108,8 @@ supplies) and whether it repairs, for a second icon on ACHIEVED's vendor rows. T
 subtitle (ForeverDB's, else classic-db's `SubName`, else AllTheThings'), or from what it mostly sells when it has none;
 the repair bit is classic-db's `NpcFlags` (`tools/achieved_vendor_types.py`).
 
+**Data from warcraft.wiki.gg contributors (https://warcraft.wiki.gg)**, since 2026-12-09: creatures' drops (165) and vendors' goods (112) the other sources don't list, items that start a quest (7), and places for 243 of Forever's creatures in `npcpos` (plus names for 79 droppers and sellers it can't place). Read from the wiki's Forever pages (infoboxes, lists and links; no text) by `tools/achieved_wiki_read.py` and `tools/achieved_wiki_parse.py` into `tools/wiki_forever.json`, merged by `tools/achieved_wiki_apply.py` only where the other sources have nothing. The wiki's content is CC BY-SA 4.0; see `WIKI-NOTICE.txt`.
+
 ## License
 
 GPL-3.0, like its source (see `LICENSE.md`). ACHIEVED itself is MIT and a separate addon; this one only hands its data

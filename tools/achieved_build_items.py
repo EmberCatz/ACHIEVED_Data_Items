@@ -342,7 +342,7 @@ def only_zone(creatures, zones_of: dict, att_places: dict) -> int | None:
 
 
 def source_records(data, att: dict | None = None, fdb: dict | None = None, factions: dict | None = None,
-                   client: dict | None = None) -> dict:
+                   client: dict | None = None, wiki: dict | None = None) -> dict:
     gear = loot.gear_ids(data)  # (the rows classic-db lists wrongly: achieved_build_loot.plausible)
     refs = loot.resolve(loot.plausible(loot.numeric_rows(data["reference_loot_template"]), gear)[0])
     creature_loot = loot.resolve(loot.plausible((r for r in loot.numeric_rows(data["creature_loot_template"]) if r[0] != 0),
@@ -426,6 +426,29 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
         if num(r["startquest"]):
             entry(num(r["entry"]))["starts"] = num(r["startquest"])
     fdb_item_sources(data, att, fdb, factions or {}, src, entry, client)
+    # (2026-12-09) warcraft.wiki.gg, last: its creatures' drops (no chance), its vendors' goods, the item that starts a
+    # quest; only where the other sources didn't already say so (achieved_wiki_apply.item_sources)
+    if wiki:
+        import achieved_wiki_apply as wiki_of
+        names = {num(r["entry"]): r.get("name") or "" for r in rows_as_dicts(data["item_template"])}
+        ws = wiki_of.item_sources(wiki, names)
+        for npc, items in ws["drops"].items():
+            for item in items:
+                e = entry(item)
+                if npc not in e["drops"] and npc not in e["dropsBy"]:
+                    e["dropsBy"].add(npc)
+                    WIKI_COUNTS["drops"] += 1
+        for npc, items in ws["sells"].items():
+            for item in items:
+                e = entry(item)
+                if npc not in e["vendors"]:
+                    e["vendors"].add(npc)
+                    WIKI_COUNTS["vendors"] += 1
+        for item, quest in ws["starts"].items():
+            e = entry(item)
+            if not e["starts"]:
+                e["starts"] = quest
+                WIKI_COUNTS["starts"] += 1
 
     out = {}
     zones_of = creature_zones(data, zone_rects(ZONE_BUILD)) if "creature" in data else {}
@@ -1434,9 +1457,13 @@ def map_to_world(build: str):
     return convert
 
 
-def forever_places(att: dict | None, fdb: dict | None, build: str) -> dict:
+WIKI_COUNTS = {"drops": 0, "vendors": 0, "starts": 0, "places": 0}  # (what warcraft.wiki.gg added to the item sources)
+
+
+def forever_places(att: dict | None, fdb: dict | None, build: str, wiki: dict | None = None) -> dict:
     """{npc: (name, ["map:x:y"], side)} for the NPCs ForeverDB's players saw in Forever (vendors, trainers) and the
-    ones ATT places (vendors, quest givers); ForeverDB first (seen in the game)."""
+    ones ATT places (vendors, quest givers); ForeverDB first (seen in the game). Last, warcraft.wiki.gg's creatures
+    (2026-12-09; achieved_wiki_apply.places: its {{co|x|y|zone}} by the client's zone maps)."""
     convert = map_to_world(build)
     out = {}
     for npc, (name, _title, ui, x, y, side) in ((fdb or {}).get("vendors") or {}).items():
@@ -1457,6 +1484,10 @@ def forever_places(att: dict | None, fdb: dict | None, build: str) -> dict:
         spot = convert(int(cs[0][2]), float(cs[0][0]), float(cs[0][1]))
         if name and spot:
             out[givers[0]] = (name[0], [spot], "")
+    if wiki:
+        import achieved_wiki_apply as wiki_of
+        for npc, place in wiki_of.places(wiki, zone_ids(build), convert).items():
+            out.setdefault(npc, place)
     return out
 
 
@@ -2046,10 +2077,13 @@ def secret_records(att: dict | None) -> dict:
 
 
 def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", forever: pathlib.Path | None = None,
-          att_file: pathlib.Path | None = None, fdb_file: pathlib.Path | None = None, fdbapi: dict | None = None) -> dict:
+          att_file: pathlib.Path | None = None, fdb_file: pathlib.Path | None = None, fdbapi: dict | None = None,
+          wiki_file: pathlib.Path | None = None) -> dict:
     """forever: a snapshot of the server's values (data/forever_items.json) to lay over Classic's gear.
     fdbapi: achieved_fdbapi_merge.load()'s answers (--fdbapi; local builds only, see that module).
-    fdb_file: data/fdb_forever.json (ForeverDB's addon data, GPL-3.0 + credit): where Forever's vendors stand."""
+    fdb_file: data/fdb_forever.json (ForeverDB's addon data, GPL-3.0 + credit): where Forever's vendors stand.
+    wiki_file: data/wiki_forever.json (warcraft.wiki.gg, CC BY-SA 4.0; 2026-12-09): drops, goods, quest starters and
+    places where the other sources have none."""
     data = read_dump(dump)
     # AllTheThings' Forever data (achieved_att_read.py, MIT; with the Forever build only): vendors' goods and quest
     # rewards join the item sources, its vendors get their names (2026-11-18, ACHIEVED/docs/PLAN.md step 3)
@@ -2067,10 +2101,14 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if forever and forever.with_name(CLIENT.name).exists():
         import json
         client_items = json.loads(forever.with_name(CLIENT.name).read_text(encoding="utf-8"))
-    gear, sources, classic, tame = (gear_records(data), source_records(data, att, fdb, factions, client_items),
+    import achieved_wiki_apply as wiki_of
+    wiki = wiki_of.load(wiki_file) if wiki_file else None
+    gear, sources, classic, tame = (gear_records(data), source_records(data, att, fdb, factions, client_items, wiki),
                                     classic_ids(data), tame_records(data))
     if fdb:
         print(f"ForeverDB's item facts: {FDB_SOURCE_COUNTS}")
+    if wiki:
+        print(f"warcraft.wiki.gg's item facts: {WIKI_COUNTS}")
     snap_build, client = None, None
     if forever:
         import json
@@ -2219,6 +2257,9 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            if fdb else "")
         + (f"## X-Credits-API: Data from ForeverDB.net (https://foreverdb.net): gear the client lacks and stats of bare "
            f"rows (ForeverDB API, build {fdbapi['build']}; GPL-3.0 with an attribution term)\n" if api_counts else "")
+        + (f"## X-Credits-Wiki: Data from {wiki_of.CREDIT}: creatures' drops, vendors' goods, items that start quests "
+           "and where Forever's creatures stand, where the other sources had none (CC BY-SA 4.0, see WIKI-NOTICE.txt)\n"
+           if wiki else "")
         + "\nData.lua\n", encoding="utf-8")
     q = loot.lua_string
     lines = ["-- Generated by tools/achieved_build_items.py from CMaNGOS classic-db"
@@ -2227,6 +2268,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if fdb:
         from achieved_fdb_read import notice_line
         lines.append(notice_line(fdb))
+    if wiki:
+        lines.append(f"-- Data from {wiki_of.CREDIT}, CC BY-SA 4.0 (WIKI-NOTICE.txt): what the other sources left empty.")
     lines += schema.head("gear")
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
     lines += ["\t},", "})", *schema.head("itemsrc")]
@@ -2240,6 +2283,22 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(cooking.items())]
     lines += ["\t},", "})", *schema.head("recipe")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(recipes.items())]
+    if wiki:  # (2026-12-09) warcraft.wiki.gg's places last: a name and spots only where no other source gave them
+        width = schema.width("npcpos")
+        for npc, (name, spots, _side) in forever_places(None, None, snap_build or "1.60.1.70959", wiki).items():
+            f = (places.get(npc, "").split("|") + [""] * width)[:width]
+            if f[1]:
+                continue
+            f[0] = f[0] or name.replace("|", "/")
+            f[1] = ";".join(spots[:MAX_SPAWNS])
+            places[npc] = "|".join(f).rstrip("|")
+            WIKI_COUNTS["places"] += 1
+        # its droppers and sellers without a place still get their name (else the panel says "#id")
+        for npc, f in (wiki.get("npcs") or {}).items():
+            if int(npc) not in places and f.get("name") and (f.get("drops") or f.get("dropNames") or f.get("sells")
+                                                              or f.get("sellNames")):
+                places[int(npc)] = f["name"].replace("|", "/")
+                WIKI_COUNTS["names"] = WIKI_COUNTS.get("names", 0) + 1
     lines += ["\t},", "})", *schema.head("npcpos")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
     lines += ["\t},", "})", *schema.head("trainer")]
@@ -2313,7 +2372,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
             shutil.copy2(lic, folder / "ATT-LICENSE.txt")
     if api_counts:
         shutil.copy2(HERE / "achieved_fdbapi_merge.py", folder / "tools" / "achieved_fdbapi_merge.py")
-    return {"folder": folder, "forever": snap_build, "fdbapi": api_counts, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
+    if wiki:  # CC BY-SA 4.0: the notice and the scripts travel with the data
+        wiki_of.notice(folder)
+        shutil.copy2(wiki_file, folder / "tools" / wiki_file.name)
+    return {"folder": folder, "wiki": dict(WIKI_COUNTS) if wiki else None, "forever": snap_build, "fdbapi": api_counts, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
 
 
 def main() -> None:
@@ -2338,8 +2400,10 @@ def main() -> None:
         import achieved_fdbapi_merge as fm
         out = fm.guard_out(pathlib.Path(args[1]) if len(args) > 1 else fm.OUT_ROOT)
     fdb_file = HERE / "data" / "fdb_forever.json"
+    import achieved_wiki_apply as wiki_of
     print(build(pathlib.Path(args[0]), out, commit, forever, ATT_FILE if forever and ATT_FILE.exists() else None,
-                fdb_file if forever and fdb_file.exists() else None, fdbapi))
+                fdb_file if forever and fdb_file.exists() else None, fdbapi,
+                wiki_of.FILE if forever and wiki_of.FILE.exists() else None))
 
 
 if __name__ == "__main__":

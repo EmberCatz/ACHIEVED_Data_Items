@@ -107,6 +107,9 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # quest handed in at a Horde and an Alliance NPC keeps both), so the panel marks each and the map picks yours
     "qnpc": ("name:s", "spawns:s", "display:n", "side:s"),
     "qobject": ("name:s", "spawns:s"),
+    # (2026-12-09, achieved_quest_mech.py) how a quest's item comes about: what it is made from ("item:count,..."), the
+    # creatures using it summons, the objects it is used at, the creatures it is used on
+    "qitem": ("parts:s", "summons:s", "useAt:s", "useOn:s"),
 }
 
 # which data addon holds which domains (the test reads their Data.lua)
@@ -115,7 +118,7 @@ ADDONS: dict[str, tuple[str, ...]] = {
                             "collect", "titlehow", "camp", "favor", "favorcrate", "untame", "zone", "teach", "entrance",
                             "vendor", "weapon", "event", "secret", "grimoire", "trainspell", "howto"),
     "ACHIEVED_Data_Loot": ("loot", "lootref", "fishing", "dungeon", "dtdrops"),
-    "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook"),
+    "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook", "qitem"),
 }
 
 

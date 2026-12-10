@@ -902,6 +902,32 @@ def tame_records(data) -> dict:
     return out
 
 
+def beast_displays(data, tame: dict, untame: dict) -> dict:
+    """(2026-12-10, the user's report: Hunter pets' models sometimes empty) each beast's display id as the last field
+    of its tame / untame record, in place: the first non-zero DisplayId1-4 (ModelId1-4 in the bare release) of its
+    classic-db creature_template. Beasts only ATT or ForeverDB know have none (the page asks the server for those)."""
+    shown = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        for i in (1, 2, 3, 4):
+            d = num(r.get(f"DisplayId{i}") or r.get(f"ModelId{i}") or 0)
+            if d > 0:
+                shown[num(r["Entry"])] = d
+                break
+    counts = {"tame": 0, "untame": 0, "none": 0}
+    for name, recs in (("tame", tame), ("untame", untame)):
+        width = schema.width(name)
+        for npc, rec in recs.items():
+            d = shown.get(int(npc))
+            if not d:
+                counts["none"] += 1
+                continue
+            f = (rec.split("|") + [""] * width)[:width]
+            f[schema.index(name, "display")] = str(d)
+            recs[npc] = "|".join(f)
+            counts[name] += 1
+    return counts
+
+
 HUNTER_FAMILIES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 20, 21, 24, 25, 26, 27, 312, 319}  # (312 Core Hound, 319 Fox: Forever's)
 
 
@@ -2443,6 +2469,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     from_cache = cache_beasts(tame, places, cache, (fdb or {}).get("creatureLevels"))
     print(f"Creature cache (achieved_wdb.py): {from_cache}")
     untame = {k: v for k, v in untame.items() if k not in tame}  # (ForeverDB's and ATT's beasts joined tame)
+    print(f"Beasts' display ids: {beast_displays(data, tame, untame)}")
     zones = zone_records(att, factions or (faction_ids(snap_build) if snap_build and att else {}))
     secrets = secret_records(att)
     if att:

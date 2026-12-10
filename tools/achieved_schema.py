@@ -23,7 +23,9 @@ DOMAINS: dict[str, tuple[str, ...]] = {
                 # way_of: "bm", "promo:EPIC_EDITION", "mail:FEAST_OF_WINTER_VEIL", "event:...", "reward:<map id>")
                 "ways:s"),
     "classic": ("none:s",),  # records empty: the id lists sit in its `ids` index
-    "tame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n", "teaches:s", "zone:n"),
+    # (2026-12-10) display: the beast's first non-zero DisplayId1-4 (classic-db creature_template), for its model on the
+    # Hunter pets page (SetDisplayInfo needs no server answer; SetCreature drew nothing for beasts the client never met)
+    "tame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n", "teaches:s", "zone:n", "display:n"),
     "cooking": ("item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s",
                 "yellow:n", "green:n", "grey:n"),
     "recipe": ("skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n",
@@ -73,7 +75,7 @@ DOMAINS: dict[str, tuple[str, ...]] = {
              "focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n", "tier:n", "fx:s", "kit:n"),
     "favor": ("name:s", "side:s", "prof:n", "items:s"),
     "favorcrate": ("favor:n", "fill:s", "level:n"),
-    "untame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s"),
+    "untame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "display:n"),  # (display: as tame's)
     # AllTheThings' zone tree per uiMap (2026-11-20, Current Zone's Completion view; achieved_build_items.zone_records)
     "zone": ("quests:s", "vendors:s", "rares:s", "bosses:s", "treasures:s", "drops:s", "other:s", "trainers:s",
              "ach:s", "explore:s", "fp:s", "factions:s", "names:s",

@@ -11,7 +11,9 @@ spell, skill, trainer or recipe item, item made), which ACHIEVED checks against 
 creatures live (up to three spawns, side, creature type, rank, levels: every real creature with a spawn since
 2026-11-15, for ACHIEVED's This zone page), and since 2026-11-19 each creature drop's own zones (`itemsrc` field
 `zones`: the client's zone maps its creatures live in when there are at most 3, else the zones holding at least 30 %
-of them; world drops get none). It is an optional,
+of them; world drops get none). Since 2026-12-10 it also says where creatures roam (`npcroam`, 4,210 creatures): every
+other spawn of a creature, how far it wanders from its spawn, its patrol routes, how many of its spots hold it at
+once, and for rares the spots ForeverDB's players saw them at in Forever. It is an optional,
 load-on-demand data addon: nothing loads until ACHIEVED needs it, and never in combat.
 
 ## Where the data comes from
@@ -19,7 +21,9 @@ load-on-demand data addon: nothing loads until ACHIEVED needs it, and never in c
 [CMaNGOS classic-db](https://github.com/cmangos/classic-db), commit `c33f90b8eeb3f8bacb53d5cbfee45075c80b416c`
 (2026-11-07), file `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`: `item_template`, `creature_template`, the creature,
 reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor`, `quest_template`, `spell_template`, `npc_trainer`(`_template`) and (2026-11-25: the `weapon` and `event` domains)
-`creature`, `game_event`, `game_event_creature`, `game_event_quest`. The two
+`creature`, `game_event`, `game_event_creature`, `game_event_quest`, and (2026-12-10: `npcroam`)
+`creature_movement`, `creature_movement_template`, `creature_spawn_entry`, `pool_creature`, `pool_creature_template`,
+`pool_template`. The two
 recipes every cook starts with (Charred Wolf Meat, Roasted Boar Meat) are named in the build script: they come with
 the skill in the client's own data, not the dump; so do six leatherworking starters (a profession window on Forever confirmed them).
 
@@ -126,7 +130,8 @@ the skill-up points, crafting stations; laid over classic-db's recipes by `achie
 items' vendors, reputation rewards and the drops it names (`achieved_build_items.fdb_item_sources`), Forever's camp
 crafts of every profession (`camp`: rank, reagents, tier, effect; `fdb_camp`) and Merchant's Favor (`favor`: the
 Commerce Authority's shops, what each sells and for how much, the standing a good needs; `favorcrate`: the Waylaid
-Crates, the Favor each earns and the goods that fill it; `fdb_favor`), from the data in ForeverDB's addon (GPL-3.0 with an attribution term, see `FDB-NOTICE.txt` and
+Crates, the Favor each earns and the goods that fill it; `fdb_favor`), and its rares: their respawn times, the spots
+its players saw them at in Forever and how many spots hold one at once (`npcroam`, `npc_roam`), from the data in ForeverDB's addon (GPL-3.0 with an attribution term, see `FDB-NOTICE.txt` and
 `FDB-LICENSE.txt`; `tools/achieved_fdb_read.py`, `tools/fdb_forever.json`). Their map positions, and ATT's, are turned
 into world coordinates with the client's UiMapAssignment table. ForeverDB's code and its website's API are not used.
 

@@ -67,7 +67,10 @@ TABLES = ("creature_template", "creature_loot_template", "reference_loot_templat
           "quest_template", "gameobject_template", "gameobject_loot_template", "item_loot_template",
           "pickpocketing_loot_template", "spell_template", "npc_trainer", "npc_trainer_template", "creature",
           "creature_questrelation", "creature_involvedrelation", "pet_familystats", "areatrigger_teleport",
-          "game_event", "game_event_creature", "game_event_quest")
+          "game_event", "game_event_creature", "game_event_quest",
+          # (2026-12-10, npcroam) patrol paths, spawns shared by several creatures, spawn pools
+          "creature_movement", "creature_movement_template", "creature_spawn_entry", "pool_creature",
+          "pool_creature_template", "pool_template")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 # A drop's own zones (2026-11-19, the user's ask: Current Zone and zone mode listed every drop of a zone's creatures,
@@ -1600,6 +1603,154 @@ def fdb_rares(places: dict, fdb: dict | None, build: str) -> None:
         places[npc] = "|".join(f)
 
 
+# (2026-12-10, the user's ask: where every creature roams, not only rares) npcroam: see achieved_schema.py
+ROAM_NEAR = 8  # yards: a spawn this close to one already kept adds nothing a zone map can show (4 px at full zoom)
+ROAM_WANDER_MIN = 3  # yards: classic-db's default spawndist (5) on a standing creature is noise below this
+ROAM_PATH_TOL = 3  # yards: a patrol point this close to the straight line between its neighbours is dropped
+ROAM_COUNTS = {"creatures": 0, "more": 0, "wander": 0, "paths": 0, "points": 0, "seen": 0, "pool": 0}
+
+
+def simplify(pts: list, tol: float) -> list:
+    """Douglas-Peucker on [(x, y)]: the points that keep the line within `tol` of the original"""
+    if len(pts) < 3:
+        return list(pts)
+    (ax, ay), (bx, by) = pts[0], pts[-1]
+    dx, dy = bx - ax, by - ay
+    length = (dx * dx + dy * dy) ** 0.5
+    best, at = -1.0, 0
+    for i in range(1, len(pts) - 1):
+        px, py = pts[i]
+        d = (((px - ax) ** 2 + (py - ay) ** 2) ** 0.5 if length == 0
+             else abs(dy * px - dx * py + bx * ay - by * ax) / length)
+        if d > best:
+            best, at = d, i
+    if best <= tol:
+        return [pts[0], pts[-1]]
+    return simplify(pts[:at + 1], tol)[:-1] + simplify(pts[at:], tol)
+
+
+def spot_list(spots: list) -> str:
+    """[(map, x, y)] -> "0:-1234:567;-1240:580;1:..." : the map is written when it changes, else only "x:y"
+    (Core/Where.lua's Roam reads it; a record's spots are almost always on one map)"""
+    out, last = [], None
+    for m, x, y in spots:
+        out.append(f"{x}:{y}" if m == last else f"{m}:{x}:{y}")
+        last = m
+    return ";".join(out)
+
+
+def npc_roam(data, places: dict, fdb: dict | None = None, build: str | None = None) -> dict:
+    """{npc: npcroam record} for every real creature classic-db spawns (critters, totems and NOT_REAL names left out)
+    and every creature npcpos lists: the spawns npcpos leaves out, how far it wanders, its patrol paths, the spots
+    ForeverDB's players saw it at in Forever, how many spots hold it at once. Only creatures where one of these says
+    something get a record."""
+    ROAM_COUNTS.update({k: 0 for k in ROAM_COUNTS})
+    templates = {num(r["Entry"]): r for r in rows_as_dicts(data["creature_template"])}
+
+    def real(npc):
+        if npc in places:
+            return True
+        r = templates.get(npc)
+        return (r is not None and not NOT_REAL.search(r.get("Name") or "")
+                and num(r.get("CreatureType") or 0) not in NOT_CREATURES)
+
+    # a spawn with id 0 is one of several creatures (creature_spawn_entry): each of them may stand there
+    alt = {}
+    for r in rows_as_dicts(data.get("creature_spawn_entry") or ([], [])):
+        alt.setdefault(num(r["guid"]), []).append(num(r["entry"]))
+    guid_path, entry_path = {}, {}
+    for r in rows_as_dicts(data.get("creature_movement") or ([], [])):
+        guid_path.setdefault(num(r["Id"]), []).append((num(r["Point"]), float(r["PositionX"]), float(r["PositionY"])))
+    for r in rows_as_dicts(data.get("creature_movement_template") or ([], [])):
+        if num(r["PathId"]) == 0:  # (other path ids are walked only when a script says so)
+            entry_path.setdefault(num(r["Entry"]), []).append(
+                (num(r["Point"]), float(r["PositionX"]), float(r["PositionY"])))
+    limit = {num(r["entry"]): num(r["max_limit"]) for r in rows_as_dicts(data.get("pool_template") or ([], []))}
+    guid_pool = {num(r["guid"]): num(r["pool_entry"]) for r in rows_as_dicts(data.get("pool_creature") or ([], []))}
+    entry_pool = {num(r["id"]): num(r["pool_entry"])
+                  for r in rows_as_dicts(data.get("pool_creature_template") or ([], []))}
+    spawns = {}
+    for r in rows_as_dicts(data["creature"]):
+        guid, npc = num(r["guid"]), num(r["id"])
+        for e in ([npc] if npc else alt.get(guid, [])):
+            if real(e):
+                spawns.setdefault(e, []).append(r)
+
+    def near(kept, m, x, y):
+        return any(k[0] == m and (k[1] - x) ** 2 + (k[2] - y) ** 2 <= ROAM_NEAR * ROAM_NEAR for k in kept)
+
+    def parse(text):
+        out = []
+        for tok in (text or "").split(";"):
+            p = tok.split(":")
+            if len(p) == 3:
+                out.append((int(p[0]), int(p[1]), int(p[2])))
+        return out
+
+    rares = {int(k): v for k, v in ((fdb or {}).get("rares") or {}).items()}
+    convert = map_to_world(build) if rares and build else None
+    out = {}
+    for npc in sorted(set(spawns) | {n for n, r in rares.items() if r.get("seen")}):
+        mine = spawns.get(npc, [])
+        base = parse((places.get(npc, "").split("|") + [""])[1])
+        kept, more = list(base), []
+        for r in mine:
+            m, x, y = num(r["map"]), round(float(r["position_x"])), round(float(r["position_y"]))
+            if not near(kept, m, x, y):
+                kept.append((m, x, y))
+                more.append((m, x, y))
+        wander = 0
+        strays = sorted(float(r["spawndist"]) for r in mine if num(r["MovementType"]) == 1)
+        if strays and 2 * len(strays) >= len(mine):
+            mid = strays[len(strays) // 2]
+            wander = round(mid) if mid >= ROAM_WANDER_MIN else 0
+        paths, seen_paths = [], set()
+        for r in mine:
+            pts = guid_path.get(num(r["guid"]))
+            if not pts and num(r["MovementType"]) == 2:
+                pts = entry_path.get(npc)
+            if not pts:
+                continue
+            line = [(round(x), round(y)) for _, x, y in sorted(pts)]
+            line = simplify(line, ROAM_PATH_TOL)
+            key = tuple(line)
+            if len(line) < 2 or key in seen_paths:
+                continue
+            seen_paths.add(key)
+            paths.append(f"{num(r['map'])}:" + " ".join(f"{x},{y}" for x, y in line))
+            ROAM_COUNTS["points"] += len(line)
+        seen = []
+        rare = rares.get(npc) or {}
+        if rare.get("seen") and convert:
+            got = []
+            for ui, x, y in rare.get("spots") or []:
+                s = convert(int(ui), float(x), float(y))
+                if s:
+                    m, wx, wy = (int(v) for v in s.split(":"))
+                    if not near(got, m, wx, wy):
+                        got.append((m, wx, wy))
+                        seen.append((m, wx, wy))
+        pool = rare.get("pool") or 0
+        if not pool and mine:
+            pools = {guid_pool.get(num(r["guid"]), entry_pool.get(npc)) for r in mine}
+            if None not in pools and all(limit.get(p) for p in pools):
+                total = sum(limit[p] for p in pools)
+                pool = total if total < len(mine) else 0
+        if not (more or wander or paths or seen or pool):
+            continue
+        f = [spot_list(more), str(wander or ""), ";".join(paths), spot_list(seen), str(pool or "")]
+        while f and f[-1] == "":
+            f.pop()
+        out[npc] = "|".join(f)
+        ROAM_COUNTS["creatures"] += 1
+        ROAM_COUNTS["more"] += len(more)
+        ROAM_COUNTS["wander"] += bool(wander)
+        ROAM_COUNTS["paths"] += len(paths)
+        ROAM_COUNTS["seen"] += bool(seen)
+        ROAM_COUNTS["pool"] += bool(pool)
+    return out
+
+
 def npc_places(data, wanted: set, more_names: dict | None = None, more: dict | None = None) -> dict:
     """Name, up to MAX_SPAWNS spawns ("map:x:y", world coordinates as the server has them), side, creature type, rank
     and level range of the creatures ACHIEVED shows on a map (recipe and reagent vendors, profession trainers, recipe
@@ -2246,13 +2397,14 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            + (", AllTheThings contributors" if att else "") + (", ForeverDB.net players" if fdb else "") + ")\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
            "quest rewards of Forever's items, the zone tree; MIT, see ATT-LICENSE.txt)\n" if att else "")
         + ("## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand, "
-           "Forever's recipes, ranks, reagents and skill-up points, items' vendors, reputation rewards and drops "
+           "Forever's recipes, ranks, reagents and skill-up points, items' vendors, reputation rewards and drops, "
+           "where rares were seen and how often they spawn "
            f"(ForeverDB {fdb.get('version', '?')}; GPL-3.0 with an attribution term, see FDB-NOTICE.txt and FDB-LICENSE.txt)\n"
            if fdb else "")
         + (f"## X-Credits-API: Data from ForeverDB.net (https://foreverdb.net): gear the client lacks and stats of bare "
@@ -2299,8 +2451,12 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
                                                               or f.get("sellNames")):
                 places[int(npc)] = f["name"].replace("|", "/")
                 WIKI_COUNTS["names"] = WIKI_COUNTS.get("names", 0) + 1
+    roam = npc_roam(data, places, fdb, snap_build or "1.60.1.70959")  # (2026-12-10, after every place is known)
+    print(f"Where creatures roam (npcroam): {ROAM_COUNTS}")
     lines += ["\t},", "})", *schema.head("npcpos")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
+    lines += ["\t},", "})", *schema.head("npcroam")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(roam.items())]
     lines += ["\t},", "})", *schema.head("trainer")]
     lines += [f"\t\t[{k}] = {q(','.join(str(n) for n in sorted(v)))}," for k, v in sorted(trainers.items())]
     lines += ["\t},", "})", *schema.head("petfamily")]
@@ -2375,7 +2531,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if wiki:  # CC BY-SA 4.0: the notice and the scripts travel with the data
         wiki_of.notice(folder)
         shutil.copy2(wiki_file, folder / "tools" / wiki_file.name)
-    return {"folder": folder, "wiki": dict(WIKI_COUNTS) if wiki else None, "forever": snap_build, "fdbapi": api_counts, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "bytes": (folder / "Data.lua").stat().st_size}
+    return {"folder": folder, "wiki": dict(WIKI_COUNTS) if wiki else None, "forever": snap_build, "fdbapi": api_counts, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "npcroam": len(roam), "bytes": (folder / "Data.lua").stat().st_size}
 
 
 def main() -> None:

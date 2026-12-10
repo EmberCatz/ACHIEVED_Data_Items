@@ -270,15 +270,88 @@ def zone_rects(build: str) -> list:
     return [z[:6] for z in rects]
 
 
+# (2026-12-10) the client's terrain (achieved_terrain.py): which zone a point is in where zone rectangles overlap (the
+# self test put Gruff Swiftbite, on Elwynn's border with Westfall, in Westfall). Off until a build's main() turns it
+# on, so tests and other callers stay offline: None = by rectangles only, smallest first, as before.
+TERRAIN = [None]
+_RECTS = []
+HINT_COUNTS = {"spots": 0, "hinted": 0}
+
+
+def use_terrain() -> bool:
+    """Read the client's terrain for this run (out/terrain caches it per client build); False when it can't be read"""
+    import achieved_terrain
+    TERRAIN[0] = achieved_terrain.load(ZONE_BUILD)
+    if TERRAIN[0] is not None:
+        print(f"Zones by the client's terrain: {', '.join(f'map {m} {len(g)} tiles' for m, g in TERRAIN[0].grids.items())}")
+    return TERRAIN[0] is not None
+
+
+def _zone_rects() -> list:
+    if not _RECTS:
+        _RECTS.append(zone_rects(ZONE_BUILD))
+    return _RECTS[0]
+
+
+def zone_at(rects: list, m: int, x: float, y: float):
+    """The zone uiMap a world point is in: the terrain's answer, else the smallest zone rectangle holding it, else None"""
+    t = TERRAIN[0]
+    ui = t.zone(m, x, y) if t is not None else None
+    if ui:
+        return ui
+    for z in rects:
+        if z[0] == m and z[1] <= x <= z[2] and z[3] <= y <= z[4]:
+            return z[5]
+    return None
+
+
+def spawn_hint(m: int, x: float, y: float) -> str:
+    """"@uiMap" for a spot that lies in two or more zone rectangles (ACHIEVED's Where.Place can't tell which zone it
+    is then; the terrain can), "" otherwise or without the terrain"""
+    t = TERRAIN[0]
+    if t is None:
+        return ""
+    over = [z[5] for z in _zone_rects() if z[0] == m and z[1] <= x <= z[2] and z[3] <= y <= z[4]]
+    if len(over) < 2:
+        return ""
+    ui = t.zone(m, x, y)
+    return f"@{ui}" if ui in over else ""
+
+
+def hint_spots(text: str) -> str:
+    """A spawn or spot list ("0:-1234:567;-1240:580;1:...", the map written or carried over from the spot before) with
+    spawn_hint after each spot: "0:-9931:573@1429". Unchanged without the terrain."""
+    if TERRAIN[0] is None or not text:
+        return text
+    out, last = [], None
+    for tok in text.split(";"):
+        p = tok.split(":")
+        try:
+            if len(p) == 3:
+                last = int(p[0])
+                m, x, y = last, int(p[1]), int(p[2])
+            elif len(p) == 2 and last is not None:
+                m, x, y = last, int(p[0]), int(p[1])
+            else:
+                out.append(tok)
+                continue
+        except ValueError:
+            out.append(tok)
+            continue
+        hint = spawn_hint(m, x, y)
+        HINT_COUNTS["spots"] += 1
+        HINT_COUNTS["hinted"] += bool(hint)
+        out.append(tok + hint)
+    return ";".join(out)
+
+
 def creature_zones(data, rects: list) -> dict:
-    """{creature: {uiMap}} from every spawn in classic-db's `creature` table"""
+    """{creature: {uiMap}} from every spawn in classic-db's `creature` table (zone_at: by the terrain when it's on)"""
     out = {}
     for r in rows_as_dicts(data["creature"]):
-        m, x, y = num(r["map"]), float(r["position_x"]), float(r["position_y"])
-        for z in rects:
-            if z[0] == m and z[1] <= x <= z[2] and z[3] <= y <= z[4]:
-                out.setdefault(num(r["id"]), set()).add(z[5])
-                break
+        ui = zone_at(rects, num(r["map"]), float(r["position_x"]), float(r["position_y"]))
+        if ui:
+            out.setdefault(num(r["id"]), set()).add(ui)
     return out
 
 
@@ -2453,6 +2526,20 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
                 WIKI_COUNTS["names"] = WIKI_COUNTS.get("names", 0) + 1
     roam = npc_roam(data, places, fdb, snap_build or "1.60.1.70959")  # (2026-12-10, after every place is known)
     print(f"Where creatures roam (npcroam): {ROAM_COUNTS}")
+    # (2026-12-10) a spot in two or more zone rectangles carries its zone, by the client's terrain ("@uiMap")
+    for npc, rec in places.items():
+        f = rec.split("|")
+        if len(f) > 1 and f[1]:
+            f[1] = hint_spots(f[1])
+            places[npc] = "|".join(f)
+    for npc, rec in roam.items():
+        f = rec.split("|")
+        for i in (0, 3):  # more, seen
+            if len(f) > i and f[i]:
+                f[i] = hint_spots(f[i])
+        roam[npc] = "|".join(f)
+    if TERRAIN[0] is not None:
+        print(f"Spots on a zone border, given their zone: {HINT_COUNTS['hinted']:,} of {HINT_COUNTS['spots']:,}")
     lines += ["\t},", "})", *schema.head("npcpos")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(places.items())]
     lines += ["\t},", "})", *schema.head("npcroam")]
@@ -2504,7 +2591,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py",
                    HERE / "achieved_schema.py", HERE / "achieved_vendor_types.py", PET_SPELL_DATA, HERE / "achieved_wdb.py",
                    CREATURES if forever else HERE / "-", HOWTO, HERE / "achieved_howto.py",
-                   HERE / "achieved_classicdb.py"):  # (2026-12-10: makes the input dump)
+                   HERE / "achieved_classicdb.py",  # (2026-12-10: makes the input dump)
+                   HERE / "achieved_terrain.py"):  # (2026-12-10: the zone of a spot on a zone border)
         if script.exists():
             shutil.copy2(script, tools / script.name)
     if forever:
@@ -2557,6 +2645,7 @@ def main() -> None:
         import achieved_fdbapi_merge as fm
         out = fm.guard_out(pathlib.Path(args[1]) if len(args) > 1 else fm.OUT_ROOT)
     fdb_file = HERE / "data" / "fdb_forever.json"
+    use_terrain()  # (2026-12-10: zones by the client's terrain; without it by rectangles, as before)
     import achieved_wiki_apply as wiki_of
     print(build(pathlib.Path(args[0]), out, commit, forever, ATT_FILE if forever and ATT_FILE.exists() else None,
                 fdb_file if forever and fdb_file.exists() else None, fdbapi,

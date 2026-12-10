@@ -81,6 +81,14 @@ Since 2026-11-22, also for Current Zone:
   drop it and each has a place (a classic-db spawn in the client's zone rectangles, else AllTheThings' coordinates).
   Current Zone lists such items as zone drops.
 
+Since 2026-12-10, zones by the client's terrain (`tools/achieved_terrain.py`): zone rectangles overlap at the borders,
+so a spawn's zone is the one its ground names (each 33-yard ground chunk of the map files carries its area; the area's
+top parent is the zone). Ironforge and Undercity, which no ground names (they are buildings), win inside their
+rectangles. This decides `itemsrc` `zones` / `only`, and a spot in two or more zone rectangles in `npcpos` `spawns` and
+`npcroam` `more` / `seen` carries its zone: `0:-9931:573@1429` (ACHIEVED reads it since 2026-12-10; older versions
+place it as before). The map files are read from the installed client with wow-cli (wow-ui-sim's CASC reader) once
+per client build.
+
 Since 2026-12-09:
 - `howto`: hand-written "How to get it" notes, by item, in English and German (`en`, `de`), for 29 companions,
   mounts and toys whose way in takes several steps (quest chains, holidays, a reputation, a container, a recipe that

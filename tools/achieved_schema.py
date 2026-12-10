@@ -65,6 +65,10 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # by item: our own words in English and German, written from facts in our data (devenv/data/howto_notes.json,
     # each note's fact ids checked by achieved_howto.load_notes; ACHIEVED/docs/PLAN.md section 3)
     "howto": ("en:s", "de:s"),
+    # (2026-12-10, the user's ask: vendor prices) from the client's item table (ItemSparse, Forever's hotfixes laid
+    # over; achieved_dbcache.client_items): copper a vendor pays for one; copper a vendor charges for `count` of them
+    # (before any reputation discount), only for items some vendor sells (itemsrc `vendors`); count 1 is left out
+    "price": ("sell:n", "buy:n", "count:n"),
     "camp": ("skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n",
              "focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n", "tier:n", "fx:s", "kit:n"),
     "favor": ("name:s", "side:s", "prof:n", "items:s"),
@@ -124,7 +128,7 @@ DOMAINS: dict[str, tuple[str, ...]] = {
 ADDONS: dict[str, tuple[str, ...]] = {
     "ACHIEVED_Data_Items": ("gear", "itemsrc", "classic", "tame", "cooking", "recipe", "npcpos", "trainer", "petfamily",
                             "collect", "titlehow", "camp", "favor", "favorcrate", "untame", "zone", "teach", "entrance",
-                            "vendor", "weapon", "event", "secret", "grimoire", "trainspell", "howto", "npcroam"),
+                            "vendor", "weapon", "event", "secret", "grimoire", "trainspell", "howto", "npcroam", "price"),
     "ACHIEVED_Data_Loot": ("loot", "lootref", "fishing", "dungeon", "dtdrops"),
     "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook", "qitem"),
 }

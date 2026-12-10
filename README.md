@@ -118,6 +118,8 @@ Since 2026-12-08:
   skill line and level a row needs, name, rank and every trainer teaching it. ACHIEVED doesn't count these as
   collectibles (the user's call); the data is there for other uses.
 
+Since 2026-12-10, `price` (17,672 items): what a vendor pays for one (`sell`), and for the 2,563 items some vendor sells (`itemsrc` vendors) what it charges for `count` of them (`buy`, before any reputation discount; `count` left out when 1). Both from the game client's own item table (ItemSparse's SellPrice, BuyPrice and VendorStackCount, Forever's hotfixes laid over: `tools/forever_client_items.json` from `achieved_dbcache.py --items`). Items worth nothing to a vendor and sold by none get no record.
+
 Since 2026-11-24, `vendor`: what kind of vendor each NPC is (one of 15 kinds such as armor, food or profession
 supplies) and whether it repairs, for a second icon on ACHIEVED's vendor rows. The kind comes from the vendor's
 subtitle (ForeverDB's, else classic-db's `SubName`, else AllTheThings'), or from what it mostly sells when it has none;

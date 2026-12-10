@@ -2470,7 +2470,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            + (", AllTheThings contributors" if att else "") + (", ForeverDB.net players" if fdb else "") + ")\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam, price\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -2580,6 +2580,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(trainspells.items())]
     lines += ["\t},", "})", *schema.head("howto")]
     lines += [f"\t\t[{k}] = {q(en + '|' + de)}," for k, (en, de) in sorted(howto.items())]
+    prices = price_records(client, sources)
+    print(f"Prices: {len(prices):,} items, {sum(1 for v in prices.values() if '|' in v):,} with a vendor's price")
+    lines += ["\t},", "})", *schema.head("price")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(prices.items())]
     lines += ["\t},", "})", ""]
     if api_counts:
         import achieved_fdbapi_merge as fm
@@ -2621,6 +2625,32 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         wiki_of.notice(folder)
         shutil.copy2(wiki_file, folder / "tools" / wiki_file.name)
     return {"folder": folder, "wiki": dict(WIKI_COUNTS) if wiki else None, "forever": snap_build, "fdbapi": api_counts, "gear": len(gear), "sources": len(sources), "tame": len(tame), "cooking": len(cooking), "recipe": len(recipes), "npcpos": len(places), "npcroam": len(roam), "bytes": (folder / "Data.lua").stat().st_size}
+
+
+def price_records(client, sources) -> dict:
+    """(2026-12-10, the user's ask: vendor prices) item -> "sell|buy|count" from the client's item table
+    (data/forever_client_items.json, ItemSparse with Forever's hotfixes): copper a vendor pays for one, and for items
+    some vendor sells (itemsrc `vendors`) the copper it charges for `count` of them (count 1 left out). Items that are
+    worth nothing to a vendor and sold by none get no record. Without the client table (a Classic-only build): none."""
+    if not client:
+        return {}
+    vendors_at = schema.index("itemsrc", "vendors")
+    sold = set()
+    for iid, rec in sources.items():
+        f = rec.split("|")
+        if len(f) > vendors_at and f[vendors_at]:
+            sold.add(int(iid))
+    out = {}
+    for key, it in client.get("items", {}).items():
+        iid = int(key)
+        sell, buy, count = int(it.get("sell") or 0), int(it.get("buy") or 0), int(it.get("buyCount") or 1)
+        if iid not in sold:
+            buy = 0
+        if not sell and not buy:
+            continue
+        f = [str(sell) if sell else "", str(buy) if buy else "", str(count) if buy and count > 1 else ""]
+        out[iid] = "|".join(f).rstrip("|")
+    return out
 
 
 def main() -> None:

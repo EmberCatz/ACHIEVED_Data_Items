@@ -8,7 +8,7 @@
 ## Dependencies: ACHIEVED
 ## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam
 ## X-License: GPL-3.0
-## X-Source: https://github.com/cmangos/classic-db @ c33f90b8eeb3f8bacb53d5cbfee45075c80b416c
+## X-Source: https://github.com/cmangos/classic-db @ de2fcb33cb7339ed5b69c3aea59e1862c4b46336
 ## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ 7c1aa950e239d956a62944b1ef9f44b5f61c8b2f (vendors and quest rewards of Forever's items, the zone tree; MIT, see ATT-LICENSE.txt)
 ## X-Credits: Data from ForeverDB.net (https://foreverdb.net): where Forever's vendors and trainers stand, Forever's recipes, ranks, reagents and skill-up points, items' vendors, reputation rewards and drops, where rares were seen and how often they spawn (ForeverDB 0.90.0; GPL-3.0 with an attribution term, see FDB-NOTICE.txt and FDB-LICENSE.txt)
 ## X-Credits-Wiki: Data from warcraft.wiki.gg contributors (https://warcraft.wiki.gg): creatures' drops, vendors' goods, items that start quests and where Forever's creatures stand, where the other sources had none (CC BY-SA 4.0, see WIKI-NOTICE.txt)

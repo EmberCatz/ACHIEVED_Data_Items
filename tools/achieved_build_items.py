@@ -2503,7 +2503,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     tools.mkdir(exist_ok=True)
     for script in (pathlib.Path(__file__), HERE / "achieved_build_loot.py", HERE / "achieved_build_data.py",
                    HERE / "achieved_schema.py", HERE / "achieved_vendor_types.py", PET_SPELL_DATA, HERE / "achieved_wdb.py",
-                   CREATURES if forever else HERE / "-", HOWTO, HERE / "achieved_howto.py"):
+                   CREATURES if forever else HERE / "-", HOWTO, HERE / "achieved_howto.py",
+                   HERE / "achieved_classicdb.py"):  # (2026-12-10: makes the input dump)
         if script.exists():
             shutil.copy2(script, tools / script.name)
     if forever:

@@ -18,8 +18,11 @@ load-on-demand data addon: nothing loads until ACHIEVED needs it, and never in c
 
 ## Where the data comes from
 
-[CMaNGOS classic-db](https://github.com/cmangos/classic-db), commit `c33f90b8eeb3f8bacb53d5cbfee45075c80b416c`
-(2026-11-07), file `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`: `item_template`, `creature_template`, the creature,
+[CMaNGOS classic-db](https://github.com/cmangos/classic-db), commit `de2fcb33cb7339ed5b69c3aea59e1862c4b46336`
+(2026-12-09) with every update applied the way CMaNGOS's `InstallFullDB.sh` does (since 2026-12-10, devenv's
+`tools/achieved_classicdb.py`: the `Full_DB/ClassicDB_1_12_1_z2815.sql.gz` release, `Updates/`, `Updates/Instances/`,
+`ACID/acid_classic.sql`, and from the [CMaNGOS core](https://github.com/cmangos/mangos-classic) (GPL-2.0 or later)
+its world database updates, DBC tables and `scriptdev2.sql`; before that the release alone): `item_template`, `creature_template`, the creature,
 reference, gameobject, item and pickpocketing loot tables, `gameobject_template`, `npc_vendor`, `quest_template`, `spell_template`, `npc_trainer`(`_template`) and (2026-11-25: the `weapon` and `event` domains)
 `creature`, `game_event`, `game_event_creature`, `game_event_quest`, and (2026-12-10: `npcroam`)
 `creature_movement`, `creature_movement_template`, `creature_spawn_entry`, `pool_creature`, `pool_creature_template`,
@@ -141,7 +144,8 @@ The build scripts are included in `tools/` (`achieved_build_items.py` explains t
 `achieved_build_loot.py` and the ID packing from `achieved_build_data.py`).
 
 ```
-python -I tools/achieved_build_items.py ClassicDB_1_12_1_z2815.sql.gz <folder above this one> --commit <classic-db commit>
+python -I tools/achieved_classicdb.py   # (a MariaDB install; writes ClassicDB_current.sql.gz)
+python -I tools/achieved_build_items.py ClassicDB_current.sql.gz <folder above this one> --commit <classic-db commit>
 ```
 
 Then copy classic-db's `LICENSE.md` next to the output.

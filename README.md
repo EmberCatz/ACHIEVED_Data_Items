@@ -95,6 +95,10 @@ Since 2026-12-09:
   drops). Our own words, written from facts in this addon's and its siblings' data: every note names the ids it rests
   on in `tools/howto_notes.json`, and the build refuses a note whose facts our data doesn't have
   (`tools/achieved_howto.py`). Quest, item and NPC names are the game's.
+- `itemsrc` field `dropsBy` (creatures that drop the item, chance unknown) also takes, since 2026-12-11, where
+  ForeverDB's players looted items that start a quest (its `qfItemSrc`: each source's share of the loots, which is
+  no chance per kill, so only the creature is kept), when we listed no such creature: 34 droppers of 19 items. Its 3
+  objects we lack aren't added (an object is shown with its chance).
 - `itemsrc` field `ways`: how an item AllTheThings lists without a vendor, quest or creature is had, as short codes
   (`bm` the Black Market Auction House, `promo:<pack>`, `mail:<holiday>`, `event:<holiday>`, `reward:<instance Map
   id>`). Only codes from that closed set get in; ACHIEVED words them itself, no AllTheThings text is kept. 228 items,

@@ -53,6 +53,11 @@ Writes data/fdb_forever.json: {"version", "build", "credit",
   "profTrainers": {skill line: [npc, ...]} (NPCs.lua profTrainers: profession trainers by profession name, turned into
           skill lines by PROF_LINES; 2026-12-11, data_implementation.md step 1: Herbalism and Skinning trainers, whose
           classic-db rows name no skill, and Forever's own trainers, which classic-db lacks),
+  "twins": {quest: twin} (QuestForever.lua qfTwin: the same quest under another number, same title, level, giver,
+          ender, masks and text; done under one is done under both. As ForeverDB lists it: some pairs one way only),
+  "questItemSrc": {item: {"n<creature>" / "o<object>": share in %}} (QuestForever.lua qfItemSrc, 2026-12-11: items
+          that start a quest and where players looted them. The share is of the item's loots, summing to about 100 per
+          item: who drops it, not a chance per kill),
   "counts": {table: records} (2026-12-11, data_implementation.md D0: every ForeverDB table read() reads, by TABLES;
           the watch's report compares them with the extract in use, so a table ForeverDB renames or drops shows),
   "missing": [tables read() expected but didn't find] (a warning, not a crash: older versions lack newer tables).
@@ -92,7 +97,8 @@ TABLES = {"meta": None, "qfQuests": None, "qfNpcNames": None, "npcs": None, "loo
           "recipeInfo": None, "sold": None, "items": None, "dungeons": None, "dungeonMaps": None, "rareRows": None,
           "petBeasts": None, "petFamilies": None, "gatherData": "kinds", "collMounts": None, "collPets": None,
           "collTitles": None, "qcGone": None, "specialQuests": "chains", "camp": None, "favor": "offers",
-          "qdrop": None, "qfSeen": None, "qfPoi": None, "qxp": "q", "qobj": None, "profTrainers": "*"}
+          "qdrop": None, "qfSeen": None, "qfPoi": None, "qxp": "q", "qobj": None, "profTrainers": "*",
+          "qfTwin": None, "qfItemSrc": None}
 # ForeverDB's profession names -> skill lines (profTrainers)
 PROF_LINES = {"Alchemy": 171, "Blacksmithing": 164, "Enchanting": 333, "Engineering": 202, "Leatherworking": 165,
               "Tailoring": 197, "Herbalism": 182, "Mining": 186, "Skinning": 393, "Cooking": 185, "First Aid": 129,
@@ -212,7 +218,10 @@ def read(folder: pathlib.Path) -> dict:
             "questXP": {int(q): int(x) for q, x in ((ns.qxp["q"] if ns.qxp is not None else None) or {}).items()
                         if num(str(q))},
             "questCounts": {int(q): str(v) for q, v in (ns.qobj or {}).items() if num(str(q))},
-            "turnins": turnins(folder), "profTrainers": prof_trainers(ns), "counts": counts, "missing": missing}
+            "turnins": turnins(folder), "profTrainers": prof_trainers(ns),
+            "twins": {int(q): int(t) for q, t in (ns.qfTwin or {}).items() if num(str(q)) and num(str(t))},
+            "questItemSrc": quest_item_sources(ns),
+            "counts": counts, "missing": missing}
 
 
 def count_tables(lua, ns) -> tuple[dict, list]:
@@ -236,6 +245,28 @@ def count_tables(lua, ns) -> tuple[dict, list]:
         else:
             counts[name] = sum(1 for _ in (t[sub] if sub else t).keys())
     return counts, missing
+
+
+ITEM_SRC = re.compile(r"([no])(\d+):([\d.]+)")
+
+
+def quest_item_sources(ns) -> dict:
+    """QuestForever.lua qfItemSrc[item] = "n478:65.0 o1765:100.0": {item: {"n478": 65.0, ...}} (2026-12-11). A part in
+    another form is left out with a warning (a new prefix, or a changed format)."""
+    out = {}
+    for item, text in (ns.qfItemSrc or {}).items():
+        if not num(str(item)):
+            continue
+        got = {}
+        for part in str(text).split():
+            m = ITEM_SRC.fullmatch(part)
+            if m:
+                got[m.group(1) + m.group(2)] = float(m.group(3))
+            else:
+                print(f"ForeverDB qfItemSrc[{item}]: unknown part {part!r}, left out", file=sys.stderr)
+        if got:
+            out[int(item)] = got
+    return out
 
 
 def prof_trainers(ns) -> dict:

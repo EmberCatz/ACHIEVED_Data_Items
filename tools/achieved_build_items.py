@@ -242,7 +242,7 @@ def faction_ids(build: str) -> dict:
 
 def fdb_counts() -> dict:
     return {"vendors": 0, "rep": 0, "drops": 0, "dropsBy": 0, "containers": 0, "objects": 0, "ambiguous": 0,
-            "unknown": 0, "rareDrops": 0, "bossLoot": 0}
+            "unknown": 0, "rareDrops": 0, "bossLoot": 0, "questDropsBy": 0, "questObjects": 0}
 
 
 FDB_SOURCE_COUNTS = fdb_counts()  # what ForeverDB's item facts added on the last build (printed by build())
@@ -666,6 +666,19 @@ def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: d
         else:
             e["dropsBy"].add(npc)
             counts["dropsBy"] += 1
+    # (2026-12-11, data_implementation.md step 3) where players looted the items that start a quest (QuestForever.lua
+    # qfItemSrc): a creature we don't list for the item joins its droppers without a chance (the number is its share of
+    # the item's loots, not a chance per kill). An object needs a chance to be shown, which this doesn't give: counted
+    # (questObjects) when we lack it, not added.
+    for item, by in (fdb.get("questItemSrc") or {}).items():
+        e = entry(int(item))
+        for key in by:
+            kind, i = key[0], int(key[1:])
+            if kind == "n" and i not in e["drops"] and i not in e["dropsBy"]:
+                e["dropsBy"].add(i)
+                counts["questDropsBy"] += 1
+            elif kind == "o" and i not in e["objects"]:
+                counts["questObjects"] += 1
 
 
 # ------------------------------------------------------------------------------------------- output

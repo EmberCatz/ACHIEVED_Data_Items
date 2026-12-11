@@ -110,7 +110,10 @@ DOMAINS: dict[str, tuple[str, ...]] = {
               # "skill line:value", "faction:standing points needed"; where it starts, ends and is done in Forever
               # (ForeverDB's base-36 spots; spots = "objective=spot,spot;...")
               "need:s", "objects:s", "choice:s", "reward:s", "more:s", "money:n", "xp:n", "rep:s", "spell:n", "type:n",
-              "time:n", "skill:s", "minRep:s", "at:s", "to:s", "spots:s"),
+              "time:n", "skill:s", "minRep:s", "at:s", "to:s", "spots:s",
+              # (2026-12-11, data_implementation.md step 2) the same quest under another number (ForeverDB's qfTwin,
+              # both ways): done under one is done under both, and the pair counts once
+              "twin:n"),
     # (2026-11-22) Library Books: the book item that starts the quest, the zones it is found in, how many books a
     # milestone quest needs, its side
     "qbook": ("item:n", "zones:s", "need:n", "side:s"),

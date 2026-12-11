@@ -55,6 +55,22 @@ def pack_ids(ids) -> str:
     return "1:" + ",".join(out)
 
 
+def unpack_ids(text: str) -> set:
+    """IdSet.Unpack's Python twin (2026-12-11, achieved_item_use.py): "1:2s,a.3" -> {100, 110, 111, 112, 113}."""
+    out, prev = set(), 0
+    if not str(text or "").startswith("1:"):
+        return out
+    for token in str(text)[2:].split(","):
+        if not token:
+            continue
+        gap, _, run = token.partition(".")
+        first = prev + int(gap, 36)
+        last = first + (int(run, 36) if run else 0)
+        out.update(range(first, last + 1))
+        prev = last
+    return out
+
+
 def lua_string(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "") + '"'
 

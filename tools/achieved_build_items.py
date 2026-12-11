@@ -1247,9 +1247,11 @@ def cooking_records(data) -> dict:
 MAX_SPAWNS = 3
 
 
-def trainer_records(data) -> dict:
+def trainer_records(data, fdb: dict | None = None) -> dict:
     """Profession trainers by skill line: {skill line: set of creature entries}. A trainer teaches the spells of its own
-    npc_trainer rows or of the npc_trainer_template its creature_template points to."""
+    npc_trainer rows or of the npc_trainer_template its creature_template points to. (2026-12-11, data_implementation.md
+    step 1) ForeverDB's profTrainers join them per line: Herbalism's and Skinning's trainers (classic-db's rows for
+    them name no skill line) and Forever's own trainers (not in classic-db at all)."""
     lines = set(PROFESSIONS) | {COOKING, 356, 129}  # + cooking, fishing, first aid
     by_entry, by_template = {}, {}
     for r in rows_as_dicts(data["npc_trainer"]):
@@ -1264,7 +1266,16 @@ def trainer_records(data) -> dict:
         skills = by_entry.get(entry, set()) | by_template.get(num(r.get("TrainerTemplateId") or 0), set())
         for line in skills:
             out.setdefault(line, set()).add(entry)
+    added = 0
+    for line, npcs in ((fdb or {}).get("profTrainers") or {}).items():
+        have = out.setdefault(int(line), set())
+        added += len(set(npcs) - have)
+        have.update(int(n) for n in npcs)
+    TRAINER_COUNTS["fdb"] = added
     return out
+
+
+TRAINER_COUNTS = {"fdb": 0}  # trainers ForeverDB's profTrainers added (the build prints it)
 
 
 ERA_BUILD = "1.15.9.70576"  # Classic Era's client tables (wago.tools), as PET_SPELL_BUILD
@@ -2441,7 +2452,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     if fdb and snap_build and fdb.get("recipes"):  # Forever's profession table over Classic's (with the Forever build)
         fdb_counts = fdb_recipes(fdb, data, client, cooking, recipes, snap_build)
         print(f"ForeverDB's recipes: {fdb_counts}")
-    trainers = trainer_records(data)
+    trainers = trainer_records(data, fdb)
+    print(f"Profession trainers: {sum(len(v) for v in trainers.values()):,}, {TRAINER_COUNTS['fdb']} of them from ForeverDB")
     teach = teach_records(data, {int(k) for k in recipes} | {int(k) for k in cooking})
     print(f"Trainers' recipe lists: {len(teach)}, zone-only drops: {ONLY_COUNT[0]}")
     print(f"Trainers' display ids: {trainer_displays(data, teach, trainers)}")

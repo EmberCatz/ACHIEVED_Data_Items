@@ -565,6 +565,11 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
     return out
 
 
+# Where ForeverDB's named drop matches several creatures and ForeverDB's team told us which one they mean (item ->
+# creature). 2026-12-11, by mail: Sand Crawler Meat's "Shore Crawler" is Forever's 256807, not Classic's 1216.
+FDB_DROP_PICK = {268345: 256807}
+
+
 def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: dict | None = None) -> None:
     """ForeverDB's item facts (PLAN.md F1, 2026-11-19; achieved_fdb_read: "sold", "itemFacts"), into src in place:
     - its vendors (NPCs.lua: Forever's vendors too) join the item's vendors;
@@ -648,6 +653,8 @@ def fdb_item_sources(data, att, fdb, factions: dict, src: dict, entry, client: d
             else:
                 counts["ambiguous" if box or chest else "unknown"] += 1
             continue
+        if len(ids) > 1 and FDB_DROP_PICK.get(item) in ids:
+            ids = {FDB_DROP_PICK[item]}
         if len(ids) != 1:
             counts["ambiguous"] += 1
             continue
@@ -926,6 +933,32 @@ def beast_displays(data, tame: dict, untame: dict) -> dict:
             recs[npc] = "|".join(f)
             counts[name] += 1
     return counts
+
+
+def trainer_displays(data, teach: dict, trainers: dict) -> int:
+    """(2026-12-11, the user's ask: a profession trainer's face beside its profession icon in Current Zone and the mini
+    list) each profession trainer's display id as teach's `display`, in place: the first non-zero DisplayId1-4 of its
+    classic-db creature_template, as beast_displays. A trainer of trainer_records with no recipe list gets a record of
+    its display alone (spells empty: read as nil). Returns how many got one."""
+    shown = {}
+    for r in rows_as_dicts(data["creature_template"]):
+        for i in (1, 2, 3, 4):
+            d = num(r.get(f"DisplayId{i}") or r.get(f"ModelId{i}") or 0)
+            if d > 0:
+                shown[num(r["Entry"])] = d
+                break
+    width, at = schema.width("teach"), schema.index("teach", "display")
+    npcs = set(teach) | {n for s in trainers.values() for n in s}
+    n = 0
+    for npc in npcs:
+        d = shown.get(int(npc))
+        if not d:
+            continue
+        f = ((teach.get(npc) or "").split("|") + [""] * width)[:width]
+        f[at] = str(d)
+        teach[npc] = "|".join(f)
+        n += 1
+    return n
 
 
 HUNTER_FAMILIES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 20, 21, 24, 25, 26, 27, 312, 319}  # (312 Core Hound, 319 Fox: Forever's)
@@ -2411,6 +2444,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     trainers = trainer_records(data)
     teach = teach_records(data, {int(k) for k in recipes} | {int(k) for k in cooking})
     print(f"Trainers' recipe lists: {len(teach)}, zone-only drops: {ONLY_COUNT[0]}")
+    print(f"Trainers' display ids: {trainer_displays(data, teach, trainers)}")
     entrances = entrance_records(data, att)
     print(f"Instance entrances: {len(entrances)}")
     weapons = weapon_records(data)

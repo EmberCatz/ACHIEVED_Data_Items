@@ -104,6 +104,9 @@ Since 2026-12-09:
   `added:<patch>` (after Classic). From `tools/att_classic.json` (`achieved_att_classic.py`, MIT); 31 records.
 - `teach`: the craft spells each profession trainer teaches, from classic-db's `npc_trainer` rows and the
   `npc_trainer_template` its creature points to (a teaching spell is followed to the craft spell it teaches).
+  Since 2026-12-11 each record ends with `display`, the trainer's model (classic-db's creature_template, the first
+  non-zero DisplayId1-4) for its face in ACHIEVED's lists; 216 trainers, 21 of them with no recipe list and so a
+  record of `display` alone.
 - `entrance`: each dungeon's and raid's name (the client's Map table), the zones AllTheThings places its entrance in,
   and the world positions of classic-db's `areatrigger_teleport` triggers into it (their places from the client's
   AreaTrigger table, Forever's and Classic Era's 1.15.9.70576 from wago.tools). ACHIEVED places those positions with

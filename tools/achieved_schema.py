@@ -41,7 +41,9 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     "npcroam": ("more:s", "wander:n", "paths:s", "seen:s", "pool:n"),
     "trainer": ("npcs:s",),
     # (2026-11-22) the craft spells each trainer teaches (npc_trainer + its template): Current Zone lists them per trainer
-    "teach": ("spells:s",),
+    # (2026-12-11, the user's ask: the trainer's face beside its profession icon) display: as qnpc's (the first non-zero
+    # DisplayId1-4 of classic-db's creature_template); a profession trainer with no recipes gets a record of display only
+    "teach": ("spells:s", "display:n"),
     # (2026-11-22) instance entrances: instance Map id -> its name, the zones (uiMaps) ATT places its entrance in, and the
     # world positions of its entrance triggers ("continent:x:y;...", npcpos' spawn format; placed in game by Where.Place)
     "entrance": ("name:s", "zones:s", "spots:s"),

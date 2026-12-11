@@ -144,6 +144,10 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     "itemuse": ("reagent:s", "tool:s", "teaches:s", "contents:s", "crates:s", "crafted:s"),
     "qitemuse": ("needed:s", "starts:s", "partOf:s"),
     "lootuse": ("dungeons:s",),
+    # (2026-12-11, data_implementation.md 2.2) every item's name for the Database's search, from the client's item table
+    # (English); German where it differs, in Data_Items' Names_deDE.lua, which only a German ACHIEVED runs
+    "iname": ("name:s",),
+    "inamede": ("name:s",),
 }
 
 # which data addon holds which domains (the test reads their Data.lua)
@@ -151,7 +155,7 @@ ADDONS: dict[str, tuple[str, ...]] = {
     "ACHIEVED_Data_Items": ("gear", "itemsrc", "classic", "tame", "cooking", "recipe", "npcpos", "trainer", "petfamily",
                             "collect", "titlehow", "camp", "favor", "favorcrate", "untame", "zone", "teach", "entrance",
                             "vendor", "weapon", "event", "secret", "grimoire", "trainspell", "howto", "npcroam", "price",
-                            "itemuse"),
+                            "itemuse", "iname", "inamede"),
     "ACHIEVED_Data_Loot": ("loot", "lootref", "fishing", "dungeon", "lootuse", "dtdrops"),
     "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook", "qitem", "qitemuse"),
 }

@@ -132,6 +132,8 @@ Since 2026-12-08:
 
 Since 2026-12-10, `tame` and `untame` end with `display`: each beast's model (classic-db's creature_template DisplayId1-4, the first set), for Hunter pets' cards; 599 beasts, none for the 44 only AllTheThings or ForeverDB know.
 
+`iname` (since 2026-12-11): every item's name (26,142, English), for ACHIEVED's search: the game client's own item table with Forever's hotfixes (`tools/forever_client_items.json`), else classic-db's. `Names_deDE.lua` holds `inamede`, the German names where they differ (18,000; the client's ItemSparse in deDE from wago.tools), and stops at its first lines unless ACHIEVED shows German. Forever's server-only items have English names only: only the hotfix cache knows them, in the client's language. Blizzard's game data.
+
 `itemuse` (since 2026-12-11): what each item is used for, turned round when the data is built (`tools/achieved_item_use.py`), so the game never searches every recipe: the craft spells that use it as a reagent or a tool, the recipes it teaches, what its container holds, the Merchant's Favor crates it fills, and the spells that make it (4,884 items, about 0.14 MB).
 
 Since 2026-12-10, `price` (17,672 items): what a vendor pays for one (`sell`), and for the 2,563 items some vendor sells (`itemsrc` vendors) what it charges for `count` of them (`buy`, before any reputation discount; `count` left out when 1). Both from the game client's own item table (ItemSparse's SellPrice, BuyPrice and VendorStackCount, Forever's hotfixes laid over: `tools/forever_client_items.json` from `achieved_dbcache.py --items`). Items worth nothing to a vendor and sold by none get no record.

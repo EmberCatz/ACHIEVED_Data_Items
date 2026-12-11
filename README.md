@@ -7,7 +7,8 @@ rank) for ACHIEVED's Hunter pets page, every creature, item and quest id Classic
 Forever), the items that may be companion pets (ACHIEVED asks the game which are), and every Classic cooking recipe
 (the food it makes, its reagents and skill, trainer or recipe item) for ACHIEVED's Cookbook, plus the recipes of the other
 professions (alchemy, blacksmithing, enchanting, engineering, leatherworking, tailoring, first aid, smelting: craft
-spell, skill, trainer or recipe item, item made), which ACHIEVED checks against the spells your character knows; and where
+spell, skill, trainer or recipe item, item made; since 2026-12-11 also how many a craft makes, `yield`, and the
+trainer's price, `cost`, both from ForeverDB's Recipes.lua), which ACHIEVED checks against the spells your character knows; and where
 creatures live (up to three spawns, side, creature type, rank, levels: every real creature with a spawn since
 2026-11-15, for ACHIEVED's This zone page), and since 2026-11-19 each creature drop's own zones (`itemsrc` field
 `zones`: the client's zone maps its creatures live in when there are at most 3, else the zones holding at least 30 %

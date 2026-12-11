@@ -16,7 +16,10 @@ Writes data/fdb_forever.json: {"version", "build", "credit",
   "recipes": {craft spell: {"prof", "name", "skill", "yellow", "green", "grey", "item", "count", "reagents",
              "learned" ("i<item>" recipe item, "t" trainer, "a" automatic, "" not known), "camp" (camp tier), "new",
              "classicSkill" (1: the skill is Classic's trainer data, not seen in Forever), "focus" (a place's name),
-             "tools" (item names)}} (2026-11-19: Forever's profession table),
+             "tools" (item names), "fewest", "most" (a random count: count is then the average; 0 = fixed), "cost"
+             (trainer cost in copper, 0 = none), "drops" (recipeInfo dr: up to three creature names, or a phrase
+             such as "world drop (level 11-37 creatures)"), "dropsAll" (dn: drop sources in all)}} (2026-11-19:
+             Forever's profession table; the last five 2026-12-11),
   "sold": {item: [vendor npc, ...]} (NPCs.lua: who sells it, Forever's vendors included),
   "itemFacts": {item: {"rep": [[faction name, rank 4-8]], "drop": [creature or object name, chance in 1/10000,
                1 = Classic data, number of sources]}} (Items.lua, PLAN.md F1),
@@ -598,7 +601,15 @@ def recipes(ns) -> dict:
                           "camp": int(f[10] or 0), "new": f[11] == 1, "classicSkill": f[12] == 1,
                           "focus": str(extra["fo"]) if extra is not None and extra["fo"] else "",
                           "tools": ([str(v) for v in tools.values()] if hasattr(tools, "values") else
-                                    [x.strip() for x in str(tools).split(",") if x.strip()] if tools else [])}
+                                    [x.strip() for x in str(tools).split(",") if x.strip()] if tools else []),
+                          # (2026-12-11, data_implementation.md step 4) a random count: fewest and most (count is
+                          # then the average); recipeInfo's trainer cost in copper (tc), its drop sources (dr: up
+                          # to three creature names or a phrase, "Classic data" in ForeverDB's own words) and how
+                          # many there are in all (dn)
+                          "fewest": int(f[13] or 0), "most": int(f[14] or 0),
+                          "cost": int(extra["tc"] or 0) if extra is not None and isinstance(extra["tc"], (int, float)) else 0,
+                          "drops": str(extra["dr"] or "") if extra is not None else "",
+                          "dropsAll": int(extra["dn"] or 0) if extra is not None and isinstance(extra["dn"], (int, float)) else 0}
     return out
 
 

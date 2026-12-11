@@ -27,9 +27,12 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # Hunter pets page (SetDisplayInfo needs no server answer; SetCreature drew nothing for beasts the client never met)
     "tame": ("family:n", "minLevel:n", "maxLevel:n", "rank:n", "name:s", "speed:n", "teaches:s", "zone:n", "display:n"),
     "cooking": ("item:n", "skill:n", "source:n", "reagents:s", "name:s", "level:n", "bonus:s", "focus:n", "tools:s",
-                "yellow:n", "green:n", "grey:n"),
+                "yellow:n", "green:n", "grey:n", "yield:s", "cost:n"),
     "recipe": ("skill:n", "req:n", "source:n", "item:n", "name:s", "reagents:s", "kind:s", "slot:n", "spec:n",
-               "focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n"),
+               "focus:n", "tools:s", "level:n", "quality:n", "yellow:n", "green:n", "grey:n",
+               # (2026-12-11, data_implementation.md step 4; also cooking's last two) how many it makes ("3", or "2-4"
+               # when random; empty = one) and the trainer's cost in copper (ForeverDB's Recipes.lua)
+               "yield:s", "cost:n"),
     "npcpos": ("name:s", "spawns:s", "side:s", "type:n", "rank:n", "level:s", "respawn:s"),
     # (2026-12-10, the user's ask: where every creature roams) what npcpos' two or three spawns leave out, for the panel
     # map, the nearest spawn and waypoints (Core/Where.lua; achieved_build_items.npc_roam): more = every other classic-db

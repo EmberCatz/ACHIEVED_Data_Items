@@ -16,7 +16,8 @@ Rules:
 DOMAINS: dict[str, tuple[str, ...]] = {
     # ACHIEVED_Data_Items (achieved_build_items.py)
     "gear": ("class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", "bonding:n",
-             "set:n", "armor:n", "dps:n", "speed:n", "stats:s", "forever:b", "name:s"),
+             "set:n", "armor:n", "dps:n", "speed:n", "stats:s", "forever:b", "name:s",
+             "de:n"),  # (2026-12-11, 2.7: the disenchant table, a `disenchant` record)
     "itemsrc": ("drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", "containers:s",
                 "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s", "only:n",
                 # (2026-12-09) ATT's ways without a vendor, quest or creature, comma-joined codes (achieved_att_read
@@ -147,6 +148,8 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # (2026-12-11, data_implementation.md 2.2) every item's name for the Database's search, from the client's item table
     # (English); German where it differs, in Data_Items' Names_deDE.lua, which only a German ACHIEVED runs
     "iname": ("name:s",),
+    # (2026-12-11, data_implementation.md 2.7) a disenchant table: "item:chance:min:max,..." (hundredths of a percent)
+    "disenchant": ("items:s",),
     "inamede": ("name:s",),
 }
 
@@ -155,7 +158,7 @@ ADDONS: dict[str, tuple[str, ...]] = {
     "ACHIEVED_Data_Items": ("gear", "itemsrc", "classic", "tame", "cooking", "recipe", "npcpos", "trainer", "petfamily",
                             "collect", "titlehow", "camp", "favor", "favorcrate", "untame", "zone", "teach", "entrance",
                             "vendor", "weapon", "event", "secret", "grimoire", "trainspell", "howto", "npcroam", "price",
-                            "itemuse", "iname", "inamede"),
+                            "itemuse", "iname", "inamede", "disenchant"),
     "ACHIEVED_Data_Loot": ("loot", "lootref", "fishing", "dungeon", "lootuse", "dtdrops"),
     "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook", "qitem", "qitemuse"),
 }

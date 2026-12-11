@@ -70,7 +70,9 @@ TABLES = ("creature_template", "creature_loot_template", "reference_loot_templat
           "game_event", "game_event_creature", "game_event_quest",
           # (2026-12-10, npcroam) patrol paths, spawns shared by several creatures, spawn pools
           "creature_movement", "creature_movement_template", "creature_spawn_entry", "pool_creature",
-          "pool_creature_template", "pool_template")
+          "pool_creature_template", "pool_template",
+          # (2026-12-11, data_implementation.md 2.7) what an item disenchants into; items quests send in the mail
+          "disenchant_loot_template", "mail_loot_template")
 TOP_N = 5
 SHARED = 10  # a reference used by more loot tables than this is a world-drop list, not one creature's loot
 # A drop's own zones (2026-11-19, the user's ask: Current Zone and zone mode listed every drop of a zone's creatures,
@@ -374,9 +376,50 @@ def drop_zones(creatures, zones_of: dict) -> set:
 
 
 ONLY_COUNT = [0]  # items with an `only` zone in the last build (printed)
+
+
+def mail_ways(data) -> dict:
+    """{item: {"mailq:<quest>", ...} or {"mail"}} from mail_loot_template (2026-12-11, 2.7): a mail template a quest
+    sends names that quest; one no quest sends is "mail"."""
+    if not (data.get("mail_loot_template") or ([],))[0]:  # (a dump without the table: no columns)
+        return {}
+    senders = {}
+    for r in rows_as_dicts(data["quest_template"]):
+        tpl = num(r.get("RewMailTemplateId") or 0)
+        if tpl:
+            senders.setdefault(tpl, set()).add(num(r["entry"]))
+    out = {}
+    for tpl, item, _chance, _group, minref, _maxcount in loot.numeric_rows(data["mail_loot_template"]):
+        if minref < 0 or item <= 0:
+            continue
+        codes = out.setdefault(item, set())
+        codes.update(f"mailq:{q}" for q in senders.get(tpl, ())) if tpl in senders else codes.add("mail")
+    return out
+
+
+def disenchant_records(data) -> tuple[dict, dict]:
+    """(2026-12-11, data_implementation.md 2.7) ({disenchant table: "item:chance:min:max,..."}, {item: table}).
+    Chances in hundredths of a percent (resolve's group rules: a group's 0 shares what's left); counts from the rows."""
+    rows = list(loot.numeric_rows(data["disenchant_loot_template"]))         if (data.get("disenchant_loot_template") or ([],))[0] else []
+    counts = {(e, i): (max(1, mr), max(1, mx, mr)) for e, i, _c, _g, mr, mx in rows if mr >= 0}
+    tables = {}
+    for entry, t in loot.resolve(rows).items():
+        parts = []
+        for item, chance in sorted(t["drops"].items(), key=lambda kv: (-kv[1], kv[0])):
+            lo, hi = counts.get((entry, item), (1, 1))
+            parts.append(f"{item}:{round(chance * 100)}:{lo}:{hi}")
+        if parts:
+            tables[entry] = ",".join(parts)
+    items = {}
+    for r in rows_as_dicts(data["item_template"]):
+        de = num(r.get("DisenchantID") or 0)
+        if de and de in tables:
+            items[num(r["entry"])] = de
+    return tables, items
 # itemsrc's `ways` (2026-12-09): the closed set of codes achieved_att_read.way_of writes; anything else stays out, so
 # no free text can ride along into a shipped file
-WAY_CODE = re.compile(r"^(?:bm|promo:[A-Z0-9_?]+|mail:[A-Z0-9_]+|event:[A-Z0-9_]+|reward:\d+)$")
+# (2026-12-11, 2.7) classic-db's mailed items: "mailq:<quest>" (the quest that sends it), "mail" (another sender)
+WAY_CODE = re.compile(r"^(?:bm|promo:[A-Z0-9_?]+|mail:[A-Z0-9_]+|event:[A-Z0-9_]+|reward:\d+|mailq:\d+|mail)$")
 # collect's `past` (2026-12-09): the codes made from ATT's Classic data (achieved_att_classic.py), nothing else
 PAST_CODE = re.compile(r"^(?:nyi|removed:\d+\.\d+\.\d+|added:\d+\.\d+\.\d+)$")
 ATT_CLASSIC = HERE / "data" / "att_classic.json"
@@ -493,6 +536,10 @@ def source_records(data, att: dict | None = None, fdb: dict | None = None, facti
     # codes only, the addon words them (achieved_att_read.way_of)
     for item, codes in (att or {}).get("ways", {}).items():
         entry(int(item))["ways"].update(c for c in codes if WAY_CODE.match(c))
+    # (2026-12-11, data_implementation.md 2.7) items sent in the mail: by a quest (quest_template.RewMailTemplateId),
+    # else by something classic-db doesn't name here (events, scripts)
+    for item, codes in mail_ways(data).items():
+        entry(item)["ways"].update(c for c in codes if WAY_CODE.match(c))
     # drops without a chance (PLAN.md item 6): ATT's creatures' items, ForeverDB's bosses' items its players saw drop
     # but didn't count; only where no chance is known for that creature
     for table in ((att or {}).get("drops") or {}, (fdb or {}).get("seenBy") or {}):
@@ -2625,7 +2672,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            + (", AllTheThings contributors" if att else "") + (", ForeverDB.net players" if fdb else "") + ")\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam, price, itemuse, iname, inamede\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam, price, itemuse, iname, inamede, disenchant\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -2650,6 +2697,17 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
         lines.append(notice_line(fdb))
     if wiki:
         lines.append(f"-- Data from {wiki_of.CREDIT}, CC BY-SA 4.0 (WIKI-NOTICE.txt): what the other sources left empty.")
+    # (2026-12-11, 2.7) gear's last field `de`: the disenchant table, once every overlay above is done
+    disenchant, de_of = disenchant_records(data)
+    width = schema.width("gear")
+    for iid, de in de_of.items():
+        if iid in gear:
+            f = (gear[iid].split("|") + [""] * width)[:width]
+            f[schema.index("gear", "de")] = str(de)
+            gear[iid] = "|".join(f)
+    for iid, rec in gear.items():  # (no trailing empty fields: the overlays pad records to the full width)
+        gear[iid] = rec.rstrip("|")
+    print(f"Disenchanting: {len(disenchant)} tables, {sum(1 for i in de_of if i in gear):,} gear items")
     lines += schema.head("gear")
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(gear.items())]
     lines += ["\t},", "})", *schema.head("itemsrc")]
@@ -2743,6 +2801,8 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     import achieved_item_use as item_use
     uses = item_use.item_use(recipes, cooking, camp, crates, sources)
     print(f"Item uses (itemuse): {len(uses):,} items")
+    lines += ["\t},", "})", *schema.head("disenchant")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(disenchant.items())]
     lines += ["\t},", "})", *schema.head("itemuse")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(uses.items())]
     # (2026-12-11, data_implementation.md 2.2) names for the search: English here, German in Names_deDE.lua

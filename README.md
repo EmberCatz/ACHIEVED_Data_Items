@@ -104,6 +104,8 @@ Since 2026-12-09:
   (`bm` the Black Market Auction House, `promo:<pack>`, `mail:<holiday>`, `event:<holiday>`, `reward:<instance Map
   id>`). Only codes from that closed set get in; ACHIEVED words them itself, no AllTheThings text is kept. 228 items,
   among them companions, mounts and toys whose only source this is.
+  Since 2026-12-11 also classic-db's mailed items (`mail_loot_template`): `mailq:<quest>` for an item a quest sends
+  in the mail after you hand it in (`quest_template.RewMailTemplateId`), `mail` for one something else sends (19 items).
 - `collect` field `past`: for a mount or companion nobody names a source for (ForeverDB, the item sources, a
   profession), what AllTheThings' Classic data says of its item: `nyi` (never implemented), `removed:<patch>`,
   `added:<patch>` (after Classic). From `tools/att_classic.json` (`achieved_att_classic.py`, MIT); 31 records.
@@ -133,6 +135,8 @@ Since 2026-12-08:
 Since 2026-12-10, `tame` and `untame` end with `display`: each beast's model (classic-db's creature_template DisplayId1-4, the first set), for Hunter pets' cards; 599 beasts, none for the 44 only AllTheThings or ForeverDB know.
 
 `iname` (since 2026-12-11): every item's name (26,142, English), for ACHIEVED's search: the game client's own item table with Forever's hotfixes (`tools/forever_client_items.json`), else classic-db's. `Names_deDE.lua` holds `inamede`, the German names where they differ (18,000; the client's ItemSparse in deDE from wago.tools), and stops at its first lines unless ACHIEVED shows German. Forever's server-only items have English names only: only the hotfix cache knows them, in the client's language. Blizzard's game data.
+
+`disenchant` (since 2026-12-11): what gear disenchants into, from classic-db's `disenchant_loot_template` (37 tables, one per item level and quality band, "item:chance:min:max" with the chance in hundredths of a percent); `gear`'s last field `de` names the table (6,648 items, from `item_template.DisenchantID`).
 
 `itemuse` (since 2026-12-11): what each item is used for, turned round when the data is built (`tools/achieved_item_use.py`), so the game never searches every recipe: the craft spells that use it as a reagent or a tool, the recipes it teaches, what its container holds, the Merchant's Favor crates it fills, and the spells that make it (4,884 items, about 0.14 MB).
 

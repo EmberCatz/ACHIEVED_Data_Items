@@ -123,7 +123,10 @@ DOMAINS: dict[str, tuple[str, ...]] = {
               "twin:n",
               # (2026-12-11, step 5) where an objective that only names an NPC happens, guessed from that NPC's spot
               # (ForeverDB's qfInfer): "objective=spot,spot;..." as spots, only for objectives spots lacks
-              "infer:s"),
+              "infer:s",
+              # (2026-12-12, 2.9) classic-db's ExclusiveGroup: the other quests doing this one closes (a positive
+              # group), the others needed with it before the group's next quest (a negative one); IdSet bodies
+              "exclusive:s", "together:s"),
     # (2026-11-22) Library Books: the book item that starts the quest, the zones it is found in, how many books a
     # milestone quest needs, its side
     "qbook": ("item:n", "zones:s", "need:n", "side:s"),
@@ -157,6 +160,16 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # ("stat:share,...", the share of the item's stat budget in 1/10000) and the German name
     "suffixpool": ("lists:s",),
     "suffix": ("name:s", "stats:s", "de:s"),
+    # (2026-12-12, data_implementation.md 2.9, achieved_npc_use.py) the Database's creature, object and quest pages:
+    # what a creature sells, has in its pockets, gives for a kill ("faction:value:max[:side]"), the class it trains;
+    # what an object holds ("gap=chance", thousandths of a percent) and how many items in all; every creature's name
+    # npcpos lacks; the quests a creature or object gives, takes, or asks you to kill or use
+    "npcuse": ("sells:s", "pickpocket:s", "rep:s", "trains:n"),
+    "objuse": ("items:s", "itemN:n"),
+    "cname": ("name:s",),
+    "repkill": ("npcs:s",),  # (a faction: the creatures whose kill gives it reputation, for Progress)
+    "qnpcuse": ("starts:s", "ends:s", "kills:s"),
+    "qobjuse": ("starts:s", "ends:s", "objects:s"),
 }
 
 # which data addon holds which domains (the test reads their Data.lua)
@@ -164,9 +177,9 @@ ADDONS: dict[str, tuple[str, ...]] = {
     "ACHIEVED_Data_Items": ("gear", "itemsrc", "classic", "tame", "cooking", "recipe", "npcpos", "trainer", "petfamily",
                             "collect", "titlehow", "camp", "favor", "favorcrate", "untame", "zone", "teach", "entrance",
                             "vendor", "weapon", "event", "secret", "grimoire", "trainspell", "howto", "npcroam", "price",
-                            "itemuse", "iname", "inamede", "disenchant", "suffixpool", "suffix"),
+                            "itemuse", "iname", "inamede", "disenchant", "suffixpool", "suffix", "npcuse", "objuse", "cname", "repkill"),
     "ACHIEVED_Data_Loot": ("loot", "lootref", "fishing", "dungeon", "lootuse", "dtdrops"),
-    "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook", "qitem", "qitemuse"),
+    "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook", "qitem", "qitemuse", "qnpcuse", "qobjuse"),
 }
 
 

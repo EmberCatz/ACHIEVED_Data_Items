@@ -2877,7 +2877,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     repkill = npc_use.faction_kills(killrep)
     objuse = npc_use.object_use(OBJECT_ITEMS)
     cnames = npc_use.creature_names(data, places, json.loads(CREATURES.read_text(encoding="utf-8"))
-                                    if forever and CREATURES.exists() else None)
+                                    if forever and CREATURES.exists() else None, NOT_REAL)
     print(f"Creature and object uses: npcuse {len(npcuse):,} creatures ({sum(1 for v in trains.values() if v):,} class "
           f"trainers), objuse {len(objuse):,} objects, cname {len(cnames):,} names npcpos lacks")
     lines += ["\t},", "})", *schema.head("npcuse")]

@@ -416,6 +416,24 @@ def disenchant_records(data) -> tuple[dict, dict]:
         if de and de in tables:
             items[num(r["entry"])] = de
     return tables, items
+def suffix_records(client: dict | None) -> tuple[dict, dict, dict]:
+    """(2026-12-12, data_implementation.md 2.7) Random suffixes from Forever's client (achieved_dbcache.random_suffixes,
+    in forever_client_items.json's "suffixes"): ({pool: list ids as an IdSet body}, {list: "name|stats|de"},
+    {item: pool}). Items with the same lists share a pool, numbered by the lowest item id that has it (stable while
+    that item keeps its lists). stats = "stat:share,..." (the share of the item's stat budget, in 1/10000)."""
+    s = (client or {}).get("suffixes") or {}
+    pools_of = {int(i): tuple(v) for i, v in (s.get("pools") or {}).items()}
+    key_of = {}
+    for item in sorted(pools_of):
+        key_of.setdefault(pools_of[item], item)
+    pools = {key: pack_ids(lists)[2:] for lists, key in key_of.items()}
+    lists = {}
+    for lid, e in (s.get("lists") or {}).items():
+        stats = ",".join(f"{st}:{share}" for st, share in e.get("stats") or ())
+        lists[int(lid)] = "|".join((e["name"].replace("|", "/"), stats, (e.get("de") or "").replace("|", "/"))).rstrip("|")
+    return pools, lists, {item: key_of[p] for item, p in pools_of.items()}
+
+
 # itemsrc's `ways` (2026-12-09): the closed set of codes achieved_att_read.way_of writes; anything else stays out, so
 # no free text can ride along into a shipped file
 # (2026-12-11, 2.7) classic-db's mailed items: "mailq:<quest>" (the quest that sends it), "mail" (another sender)
@@ -2672,7 +2690,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
            + (", AllTheThings contributors" if att else "") + (", ForeverDB.net players" if fdb else "") + ")\n")
         + "## LoadOnDemand: 1\n"
         "## Dependencies: ACHIEVED\n"
-        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam, price, itemuse, iname, inamede, disenchant\n"
+        "## X-ACHIEVED-Data: gear, itemsrc, classic, tame, cooking, recipe, npcpos, trainer, petfamily, collect, titlehow, camp, favor, favorcrate, untame, zone, teach, entrance, vendor, weapon, event, secret, grimoire, trainspell, howto, npcroam, price, itemuse, iname, inamede, disenchant, suffixpool, suffix\n"
         "## X-License: GPL-3.0\n"
         f"## X-Source: https://github.com/cmangos/classic-db @ {commit}\n"
         + (f"## X-Source-Forever: https://github.com/ATTWoWAddon/AllTheThings @ {att.get('commit', '?')} (vendors and "
@@ -2705,6 +2723,15 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
             f = (gear[iid].split("|") + [""] * width)[:width]
             f[schema.index("gear", "de")] = str(de)
             gear[iid] = "|".join(f)
+    # (2026-12-12, 2.7) gear's last field `rand`: the random suffixes it can roll (a `suffixpool` record)
+    suffix_pools, suffixes, pool_of = suffix_records(client)
+    for iid, key in pool_of.items():
+        if iid in gear:
+            f = (gear[iid].split("|") + [""] * width)[:width]
+            f[schema.index("gear", "rand")] = str(key)
+            gear[iid] = "|".join(f)
+    print(f"Random suffixes: {len(suffixes)} lists in {len(suffix_pools)} pools, "
+          f"{sum(1 for i in pool_of if i in gear):,} of {len(pool_of):,} items in gear")
     for iid, rec in gear.items():  # (no trailing empty fields: the overlays pad records to the full width)
         gear[iid] = rec.rstrip("|")
     print(f"Disenchanting: {len(disenchant)} tables, {sum(1 for i in de_of if i in gear):,} gear items")
@@ -2803,6 +2830,10 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     print(f"Item uses (itemuse): {len(uses):,} items")
     lines += ["\t},", "})", *schema.head("disenchant")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(disenchant.items())]
+    lines += ["\t},", "})", *schema.head("suffixpool")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(suffix_pools.items())]
+    lines += ["\t},", "})", *schema.head("suffix")]
+    lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(suffixes.items())]
     lines += ["\t},", "})", *schema.head("itemuse")]
     lines += [f"\t\t[{k}] = {q(v)}," for k, v in sorted(uses.items())]
     # (2026-12-11, data_implementation.md 2.2) names for the search: English here, German in Names_deDE.lua

@@ -17,7 +17,8 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # ACHIEVED_Data_Items (achieved_build_items.py)
     "gear": ("class:n", "subclass:n", "slot:n", "quality:n", "ilvl:n", "req:n", "classes:n", "races:n", "bonding:n",
              "set:n", "armor:n", "dps:n", "speed:n", "stats:s", "forever:b", "name:s",
-             "de:n"),  # (2026-12-11, 2.7: the disenchant table, a `disenchant` record)
+             "de:n",  # (2026-12-11, 2.7: the disenchant table, a `disenchant` record)
+             "rand:n"),  # (2026-12-12, 2.7: the random suffixes it can roll, a `suffixpool` record)
     "itemsrc": ("drops:s", "dropN:n", "world:b", "vendors:s", "quests:s", "objects:s", "objectN:n", "containers:s",
                 "pickpocket:s", "starts:n", "dropsBy:s", "rep:s", "zones:s", "only:n",
                 # (2026-12-09) ATT's ways without a vendor, quest or creature, comma-joined codes (achieved_att_read
@@ -151,6 +152,11 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # (2026-12-11, data_implementation.md 2.7) a disenchant table: "item:chance:min:max,..." (hundredths of a percent)
     "disenchant": ("items:s",),
     "inamede": ("name:s",),
+    # (2026-12-12, data_implementation.md 2.7) random suffixes ("of the Bear") from Forever's client: a pool = the bonus
+    # lists an item can roll (an IdSet body; gear's `rand` names the pool); a list = its suffix's name, its stats
+    # ("stat:share,...", the share of the item's stat budget in 1/10000) and the German name
+    "suffixpool": ("lists:s",),
+    "suffix": ("name:s", "stats:s", "de:s"),
 }
 
 # which data addon holds which domains (the test reads their Data.lua)
@@ -158,7 +164,7 @@ ADDONS: dict[str, tuple[str, ...]] = {
     "ACHIEVED_Data_Items": ("gear", "itemsrc", "classic", "tame", "cooking", "recipe", "npcpos", "trainer", "petfamily",
                             "collect", "titlehow", "camp", "favor", "favorcrate", "untame", "zone", "teach", "entrance",
                             "vendor", "weapon", "event", "secret", "grimoire", "trainspell", "howto", "npcroam", "price",
-                            "itemuse", "iname", "inamede", "disenchant"),
+                            "itemuse", "iname", "inamede", "disenchant", "suffixpool", "suffix"),
     "ACHIEVED_Data_Loot": ("loot", "lootref", "fishing", "dungeon", "lootuse", "dtdrops"),
     "ACHIEVED_Data_Quests": ("quest", "qchain", "qnpc", "qobject", "qbook", "qitem", "qitemuse"),
 }

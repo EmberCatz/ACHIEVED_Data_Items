@@ -153,6 +153,8 @@ the repair bit is classic-db's `NpcFlags` (`tools/achieved_vendor_types.py`).
 
 **Data from warcraft.wiki.gg contributors (https://warcraft.wiki.gg)**, since 2026-12-09: creatures' drops (165) and vendors' goods (112) the other sources don't list, items that start a quest (7), and places for 243 of Forever's creatures in `npcpos` (plus names for 79 droppers and sellers it can't place). Read from the wiki's Forever pages (infoboxes, lists and links; no text) by `tools/achieved_wiki_read.py` and `tools/achieved_wiki_parse.py` into `tools/wiki_forever.json`, merged by `tools/achieved_wiki_apply.py` only where the other sources have nothing. The wiki's content is CC BY-SA 4.0; see `WIKI-NOTICE.txt`.
 
+Since 2026-12-14 items of Classic's seasons (Season of Discovery, a few of Season of Mastery) that are still in Forever's client but that nothing in Forever uses are left out of the item names (`iname`), and their gear is in the `classic` domain's unobtainable and leftover sets: 1,217 items, 73 of them gear, found by `tools/achieved_leftovers.py` from the client's own item tables (wago.tools; Blizzard's game data).
+
 ## License
 
 GPL-3.0, like its source (see `LICENSE.md`). ACHIEVED itself is MIT and a separate addon; this one only hands its data

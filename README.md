@@ -111,6 +111,9 @@ Since 2026-12-09:
   `added:<patch>` (after Classic). From `tools/att_classic.json` (`achieved_att_classic.py`, MIT); 31 records.
 - `teach`: the craft spells each profession trainer teaches, from classic-db's `npc_trainer` rows and the
   `npc_trainer_template` its creature points to (a teaching spell is followed to the craft spell it teaches).
+  Since 2026-12-15 also the profession ranks it teaches (`trainspell`) and, for a trainer of the Apprentice rank,
+  what comes with the profession (the client's SkillLineAbility, "learned with the skill": Handstitched Leather
+  Boots, Find Herbs, Smelting, Basic Campfire ...; `devenv/data/skill_starters.json`).
   Since 2026-12-11 each record ends with `display`, the trainer's model (classic-db's creature_template, the first
   non-zero DisplayId1-4) for its face in ACHIEVED's lists; 252 trainers, 57 of them with no recipe list and so a
   record of `display` alone.

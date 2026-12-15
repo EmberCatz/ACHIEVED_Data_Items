@@ -1,6 +1,7 @@
 """Items of Classic's seasons (Discovery, a few of Mastery) still in Forever's client (2026-12-14, the user's ask: "clean up the leftover items").
 
-    .venv\\Scripts\\python -I achieved_leftovers.py        makes data/sod_items.json again (wago.tools, cached downloads)
+    .venv\\Scripts\\python -I achieved_leftovers.py        makes data/sod_items.json and data/sod_quests.json again
+                                                          (wago.tools, cached downloads)
 
 Forever's client was made from Season of Discovery's, so it knows about 1,900 items Classic never had. Some are used in
 Forever, most are not (runes, Waylaid Supplies, the Nightmare Incursions' papers). find() names the ones that are not,
@@ -16,6 +17,12 @@ and only when everything says so:
 Run with every build, so an item comes back by itself the day a source lists it. Without one of the sources it names
 none. The build (achieved_build_items.py) leaves their names out of `iname` (the Database's search) and puts the gear
 into the `classic` domain's unobtainable and leftover sets.
+
+The quests (2026-12-15, the user's screenshot of eighteen "Duskwood Mission" quests in Current Zone): QuestieDB carries
+Season of Discovery's quests, and on Forever nothing hides them (Questie itself does, by season). quests_left() names a
+quest when Season of Discovery's client had it (data/sod_quests.json), Classic didn't, and no source names it: our quest
+data, AllTheThings, warcraft.wiki.gg, ForeverDB (a player saw it, took it or handed it in). achieved_build_quests.py
+ships them as the quest domain's forever.leftover set, which the Quests page leaves out like forever.silent.
 """
 import json
 import pathlib
@@ -24,6 +31,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE / "data" / "sod_items.json"
+QUESTS_OUT = HERE / "data" / "sod_quests.json"  # (2026-12-15) the seasons' quest ids Classic didn't have
 # the last build of each Season of Discovery patch (wago.tools' wow_classic_era list)
 BUILDS = ("1.15.1.53495", "1.15.2.55140", "1.15.3.56626", "1.15.4.57134", "1.15.5.58555", "1.15.6.59415",
           "1.15.7.63696", "1.15.8.67156", "1.15.9.70576")
@@ -44,6 +52,33 @@ def extract(classic: set) -> dict:
                 if row not in out.setdefault(iid, []):
                     out[iid].append(row)
     return out
+
+
+def extract_quests(classic: set) -> list:
+    """every quest id those clients had and Classic didn't (QuestV2 holds every quest the client knows)"""
+    import achieved_dbcache as dbcache
+    out = set()
+    for build in BUILDS:
+        out |= set(dbcache.shipped("QuestV2", build))
+    return sorted(out - set(classic))
+
+
+def quests_named(ours, att: dict, fdb: dict, wiki: dict) -> set:
+    """Every quest some Forever source names: ours, AllTheThings, warcraft.wiki.gg, and ForeverDB's where its players saw
+    one, took it or handed it in (its quest list alone names every quest the client knows, the seasons' too)"""
+    out = {int(q) for q in ours} | {int(q) for q in att.get("quests") or {}} | {int(q) for q in wiki.get("quests") or {}}
+    out |= {int(q) for q, rec in (fdb.get("quests") or {}).items() if (rec or {}).get("seen")}
+    for key in ("questSeen", "turnins", "questXP", "questCounts"):
+        out |= {int(q) for q in fdb.get(key) or {} if str(q).isdigit()}
+    return out
+
+
+def quests_left(folder: pathlib.Path, ours, att: dict | None, fdb: dict | None, wiki: dict | None) -> set:
+    """The seasons' quests no source names (sod_quests.json in `folder`); nothing without every source"""
+    sod = folder / QUESTS_OUT.name
+    if not (att and fdb and wiki and sod.exists()):
+        return set()
+    return set(json.loads(sod.read_text(encoding="utf-8"))) - quests_named(ours, att, fdb, wiki)
 
 
 def numbers(v):
@@ -128,6 +163,9 @@ def main() -> None:
     OUT.write_text(json.dumps({str(k): v for k, v in sorted(rows.items())}, ensure_ascii=False, separators=(",", ":")),
                    encoding="utf-8")
     print(f"{len(rows):,} items of Season of Discovery's clients that Classic didn't have: {OUT}")
+    quests = extract_quests({items.num(r["entry"]) for r in items.rows_as_dicts(data["quest_template"])})
+    QUESTS_OUT.write_text(json.dumps(quests, separators=(",", ":")), encoding="utf-8")
+    print(f"{len(quests):,} quests of Season of Discovery's clients that Classic didn't have: {QUESTS_OUT}")
 
 
 if __name__ == "__main__":

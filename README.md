@@ -136,6 +136,11 @@ Since 2026-12-08:
   ranks, riding, beast training), each with the trainer kind (classic-db's `TrainerType`), the trainer's class, the
   skill line and level a row needs, name, rank and every trainer teaching it. ACHIEVED doesn't count these as
   collectibles (the user's call); the data is there for other uses.
+- `beasttrain` (since 2026-12-17): each Beast Training rank a hunter can learn in Forever (155 of 32 abilities), by
+  the hunter's teaching spell: the ability's name, rank, the pet's spell, the pet level it needs, training points,
+  and how it's learned (`start`: comes with Beast Training; `trainer`: a pet trainer, see `trainspell`; `tame`: from a
+  tamed beast that knows it, see `tame`'s teaches). From the WoW: Forever client's own tables (SkillLineAbility,
+  SpellEffect, SpellName).
 
 Since 2026-12-10, `tame` and `untame` end with `display`: each beast's model (classic-db's creature_template DisplayId1-4, the first set), for Hunter pets' cards; 599 beasts, none for the 44 only AllTheThings or ForeverDB know.
 

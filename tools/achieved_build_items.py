@@ -1816,18 +1816,20 @@ def trainspell_records(data, crafts: set) -> dict:
     return out
 
 
-def forever_class_trainers(trainspells: dict, fdb: dict | None) -> int:
+def forever_class_trainers(trainspells: dict, fdb: dict | None, data: dict | None = None) -> int:
     """ForeverDB's classTrainers (Forever's own, which classic-db's npc_trainer lacks) as trainers of every class spell
     of their class (`trainspell` records of kind "class"), in place. Only trainers classic-db lists for no spell at all:
-    its own trainers keep the spells it gives them (a Classic trainer ForeverDB names may not teach every rank). Returns
-    how many trainers were new."""
+    its own trainers keep the spells it gives them (a Classic trainer ForeverDB names may not teach every rank), and
+    with `data` none classic-db says aren't trainers of that class (npc_use.fdb_class_trainers). Returns how many
+    trainers were new."""
+    from achieved_npc_use import fdb_class_trainers
     width = schema.width("trainspell")
     new = set()
     known = set()
     for rec in trainspells.values():
         body = (rec.split("|") + [""] * width)[6]
         known |= set(unpack_ids("1:" + body)) if body else set()
-    by_class = {int(c): {int(n) for n in npcs} - known for c, npcs in ((fdb or {}).get("classTrainers") or {}).items()}
+    by_class = {c: npcs - known for c, npcs in fdb_class_trainers(data, fdb).items()}
     for sid, rec in trainspells.items():
         f = (rec.split("|") + [""] * width)[:width]
         cls = int(f[1]) if f[0] == "class" and f[1].isdigit() else 0
@@ -2873,7 +2875,7 @@ def build(dump: pathlib.Path, out_dir: pathlib.Path, commit: str = "unknown", fo
     grimoires = grimoire_records(data)
     trainspells = trainspell_records(data, {int(k) for k in recipes} | {int(k) for k in cooking})
     # (2026-12-12, 2.9) Forever's own class trainers (ForeverDB's classTrainers) teach their class's spells too
-    print(f"Forever's class trainers joined to trainspell: {forever_class_trainers(trainspells, fdb)} trainers")
+    print(f"Forever's class trainers joined to trainspell: {forever_class_trainers(trainspells, fdb, data)} trainers")
     print(f"Grimoires: {len(grimoires)}, trainer spells (not recipes or weapon skills): {len(trainspells)}")
     events = event_records(data)
     print(f"Events: {len(events)}")

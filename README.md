@@ -75,7 +75,8 @@ Since 2026-12-03 a zone record's last field, `visits`, lists the quests given in
 one (ATT's quest `maps`; 842 over 104 maps), and the new `secret` domain holds ATT's Secrets (its `secrets` folder:
 hand-written chains such as The Dawn Waker): each secret's name, icon, ATT's text and its steps in order, each step an
 object, creature or item with its zones, the items it gives, its side and ATT's step text. The steps no longer show
-up in the zones' treasures and other lists.
+up in the zones' treasures and other lists. What AllTheThings marks as not live in Forever's build (its `timeline`: created but not added yet, or removed)
+is left out with everything under it (2026-12-22: the Abyssal Council and the Wind Stones).
 
 Since 2026-11-22, also for Current Zone:
 - `itemsrc` field `only`: the zone (uiMap) that holds every creature dropping an item, when two or more creatures

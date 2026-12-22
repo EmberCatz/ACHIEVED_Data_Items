@@ -11497,6 +11497,7 @@ ACHIEVED:AddData("inamede", {
 		[215820] = "Mumien: Ein Ratgeber zu unappetitlichen Untoten",
 		[215824] = "Anleitung zur Pflege eines dämonischen Begleiters für Anfänger",
 		[216492] = "Pfeife des scheckigen Raptors",
+		[216523] = "Rostiger Käfigschlüssel",
 		[216610] = "Befehle des obersten Kreuzzüglers",
 		[216616] = "Lagerkäfigschlüssel",
 		[216617] = "Kurzens Kämpferuniform",
